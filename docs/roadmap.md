@@ -4,7 +4,7 @@
 
 - The build on top of core, with CI on Windows, Linux and macOS, caches and benchmarks.
 - `label_model`: fields, format strings, file-name patterns, the session with multi-file edits, undo, save and rename.
-- The main window: menu bar, toolbar, tag panel with `< keep >` and `< blank >`, file list with sort, cover facts, status bar, dark and light mode, Tag - File name and File name - Tag, and the system file and folder dialogs.
+- The main window: menu bar, toolbar, tag panel with `< keep >` and `< blank >`, file list with sort, the cover image and its facts, status bar, dark and light mode, Tag - File name and File name - Tag, and the system file and folder dialogs.
 
 ## Milestone 2: online data
 
@@ -16,13 +16,14 @@
 
 Milestone 1 already has these items:
 
-- Label opens the shared DeckCast library with the shared database profile of core (`dc_db` and `dc_library`).
+- When Label starts, it asks which database to connect: the shared DeckCast library (the shared database profile of core), a database file, or none. Without a database, Label works with the files only. Library, Database... changes the database later.
 - When Label saves or renames a file that is in the library, it updates the track, so that the change log tells Floor, Air and the other products.
 - The file list shows which files are in the library, and Ctrl+L adds files to the library.
 - Import and export of the tag CSV format of Mp3tag.
 
 To do:
 
+- Remember the choice of database, and a list of saved databases for all DeckCast programs.
 - Keep the data of Label (saved filters, actions, column sets) in its own database module, `label`.
 - Open files from the library: by artist, album, playlist or search.
 
@@ -38,10 +39,3 @@ To do:
 
 - Import and export the action groups, the export templates, the column sets and the web sources of Mp3tag, so that users can move their work to Label and back.
 - Follow the clean-room rules of core: use the public documentation of the formats, and the study in deckcast/label-re-mp3tag only where its MECHANICS sheet permits.
-
-## Needs from core
-
-These items are for core, so that all products get them:
-
-- An image call in the `dc_ui` painter and JPEG decoding, to show covers.
-- Drag and drop of files onto a window.

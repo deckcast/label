@@ -8,8 +8,12 @@
 #include <label/model/picture.hpp>
 
 #include <deckcast/base/path.hpp>
+#include <deckcast/base/thread_pool.hpp>
+#include <deckcast/db/profile.hpp>
 
 #include <algorithm>
+#include <cstdint>
+#include <fstream>
 
 namespace label::app {
 
@@ -23,37 +27,11 @@ struct MainView::Field {
     std::vector<std::string> values;  ///< The values of the selected files, for the drop-down menu.
 };
 
-/// The cover box of the tag panel: a square frame with a picture symbol. It shows that a cover is there. The
-/// image itself is not drawn yet, because the painter of dc_ui has no image call.
-class MainView::CoverArea : public ui::Widget {
-public:
-    /// Makes an empty cover box.
-    CoverArea() { set_accessible_name("Cover"); }
-
-    /// Sets the state: no cover, one cover, or covers that differ.
-    void set_state(int state) noexcept { state_ = state; }
-
-    /// Gives the size of the box.
-    ui::Size measure_content(ui::Context&, ui::Size) override { return {kSide, kSide}; }
-
-    /// Paints the frame and the symbol.
-    void paint(ui::Painter& p, ui::Context& ctx) const override {
-        const ui::Theme& t = ctx.theme();
-        const ui::Rect b = bounds();
-        p.fill_rect(b, t.colors.field, t.metrics.radius);
-        p.stroke_rect(b, {t.colors.line_strong, 1.0f}, t.metrics.radius);
-        const float icon = b.width * 0.36f;
-        const ui::Rect r{b.x + (b.width - icon) / 2, b.y + (b.height - icon) / 2, icon, icon};
-        const ui::Color color = state_ == 1 ? t.colors.accent : t.colors.text_disabled;
-        ui::draw_icon(p, state_ == 1 ? ui::Icon::disc : ui::Icon::edit_tags, r, color);
-    }
-
-    /// Gives Role::group: dc_ui has no image role yet.
-    [[nodiscard]] ui::Role role() const noexcept override { return ui::Role::group; }
-
-private:
-    static constexpr float kSide = 160;
-    int state_{0};
+/// The bytes of a cover and the result of its decode, shared between the UI thread and the decode thread.
+struct CoverJob {
+    std::vector<std::byte> data;               ///< A copy of the image file.
+    std::string mime_type;                     ///< The MIME type from the tag.
+    dc::Result<ui::Image> image{ui::Image{}};  ///< The decoded image, or the error.
 };
 
 /// Gives the default panel fields.
@@ -76,14 +54,17 @@ MainView::MainView(ui::Root& root, Session& session) : root_(root), session_(ses
 }
 
 /// Frees the view.
-MainView::~MainView() = default;
+/// Disconnects the session from the database before the link closes.
+MainView::~MainView() {
+    session_.set_library(nullptr);
+}
 
 /// Builds the menu bar, the toolbar, the panes and the status bar.
 void MainView::build() {
     auto& page = root_.set_content(std::make_unique<ui::Stack>(ui::Axis::vertical));
     page.set_align(ui::Align::stretch);
 
-    page.emplace<ui::MenuBar>(std::vector<ui::MenuTitle>{
+    menu_bar_ = &page.emplace<ui::MenuBar>(std::vector<ui::MenuTitle>{
         {"File",
          {
              {"Open folder...", [this] { show_open_dialog(); }, "Ctrl+O"},
@@ -113,6 +94,8 @@ void MainView::build() {
          }},
         {"Library",
          {
+             {"Database...", [this] { show_database_dialog(); }},
+             ui::MenuItem::separator(),
              {"Add to library", [this] { add_to_library(); }, "Ctrl+L"},
              {"Import Mp3tag CSV...", [this] { show_csv_dialog(false); }},
              {"Export Mp3tag CSV...", [this] { show_csv_dialog(true); }},
@@ -122,6 +105,11 @@ void MainView::build() {
              {"Dark or light mode", [this] { toggle_mode(); }, "Ctrl+Shift+D"},
          }},
     });
+
+    // Files and folders dropped anywhere in the window open. A picture dropped on the cover box is the new cover.
+    page.on_drop_files([this](ui::Context&, const std::vector<std::filesystem::path>& files) { open(files); });
+
+    menu_bar_->on_before_open([this](std::size_t menu) { update_menu(menu); });
 
     auto& toolbar = page.emplace<ui::Toolbar>();
     auto& open = toolbar.emplace<ui::IconButton>(ui::Icon::open_folder, false, 32.0f);
@@ -214,7 +202,12 @@ std::unique_ptr<ui::Widget> MainView::build_panel() {
     column.emplace<ui::Label>("Cover", ui::TextRole::caption);
     auto& cover_row = column.emplace<ui::Stack>(ui::Axis::horizontal, 12.0f);
     cover_row.set_align(ui::Align::start);
-    cover_ = &cover_row.emplace<CoverArea>();
+    cover_ = &cover_row.emplace<ui::ImageView>(160.0f);
+    cover_->on_drop_files([this](ui::Context&, const std::vector<std::filesystem::path>& files) {
+        if (!files.empty()) {
+            (void)set_cover_from_file(files.front());
+        }
+    });
     cover_text_ = &cover_row.emplace<ui::Label>("", ui::TextRole::small);
     cover_text_->set_wrap(true);
     cover_text_->set_flex(1);
@@ -589,7 +582,7 @@ void MainView::load_panel() {
     }
     // The cover: the front cover, or the first picture when there is no front cover.
     int state = 0;
-    std::string text = any ? "No cover" : "";
+    std::string text;
     const dc::tags::Picture* first = nullptr;
     for (std::size_t i : panel_files_) {
         const auto& tags = session_.files()[i].tags;
@@ -610,8 +603,8 @@ void MainView::load_panel() {
     } else if (state == 2) {
         text = std::string(keep_text);
     }
-    cover_->set_state(state);
     cover_text_->set_text(text);
+    show_cover(state == 1 ? first : nullptr, !any ? "" : state == 2 ? "Different covers" : "No cover");
     root_.context().invalidate_layout();
     root_.context().invalidate();
 }
@@ -627,7 +620,7 @@ void MainView::update_status() {
     const std::size_t dirty = session_.dirty_count();
     status_->set_left(left);
     std::string right = dirty == 0 ? std::string("All saved") : std::to_string(dirty) + " not saved";
-    right += session_.library() != nullptr ? " | Library: " + session_.library()->name() : " | No library";
+    right += library_ != nullptr ? " | Database: " + library_->name() : " | No database";
     status_->set_right(right);
 }
 
@@ -656,17 +649,75 @@ void MainView::show_message(const std::string& title, const std::string& message
     ui::Dialog::show(root_.context(), std::move(dialog));
 }
 
-/// Connects the view to the shared library.
-void MainView::set_library(LibraryLink* link) {
-    session_.set_library(link);
+/// Connects the view and the session to a database, and closes the database that was open before.
+void MainView::connect_library(std::unique_ptr<LibraryLink> link) {
+    session_.set_library(link.get());
+    library_ = std::move(link);
     refresh();
+}
+
+/// Disconnects the session and closes the database.
+void MainView::disconnect_library() {
+    session_.set_library(nullptr);
+    library_.reset();
+    refresh();
+}
+
+/// Asks which database to connect: the shared library, a database file, or none.
+void MainView::show_database_dialog() {
+    auto dialog = std::make_unique<ui::Dialog>("Connect to a database?", 580.0f);
+    dialog
+        ->set_body(std::make_unique<ui::Label>("A database keeps your library and shares it with the other DeckCast "
+                                               "programs. Without one, Label works with the files only."))
+        .set_wrap(true);
+    if (library_ != nullptr) {
+        dialog->add_button("Disconnect", [this] { disconnect_library(); });
+    }
+    dialog->add_button("No database", {}, ui::DialogButton::cancel);
+    dialog->add_button("Choose database file...", [this] {
+        ui::FileDialogOptions options;
+        options.mode = ui::FileDialogMode::open;
+        options.title = "Choose database file";
+        options.filters = {{"Databases", {"*.sqlite", "*.db"}}, {"All files", {}}};
+        ui::show_file_dialog(root_.context(), std::move(options), [this](ui::FileDialogResult r) {
+            if (r.status == ui::FileDialogStatus::failed) {
+                show_message("The dialog did not open", r.message);
+                return;
+            }
+            if (r.status != ui::FileDialogStatus::chosen || r.paths.empty()) {
+                return;
+            }
+            dc::db::Config config;
+            config.file = r.paths.front();
+            config.create = false;
+            auto link = LibraryLink::open(config, "");
+            if (!link.ok()) {
+                show_message("The database did not open", link.error().message);
+                return;
+            }
+            connect_library(std::move(link).value());
+        });
+    });
+    auto& shared = dialog->add_button(
+        "Shared DeckCast library",
+        [this] {
+            auto link = LibraryLink::open_shared();
+            if (!link.ok()) {
+                show_message("The database did not open", link.error().message);
+                return;
+            }
+            connect_library(std::move(link).value());
+        },
+        ui::DialogButton::accept);
+    shared.set_enabled(dc::db::find_profile().ok());
+    ui::Dialog::show(root_.context(), std::move(dialog));
 }
 
 /// Adds the selected files to the shared library.
 void MainView::add_to_library() {
     const auto files = selected_files();
     if (session_.library() == nullptr) {
-        show_message("Add to library", "No library is open. Label opens the shared DeckCast library when it starts.");
+        show_message("Add to library", "No database is connected. Select Library, Database... to connect one.");
         return;
     }
     if (files.empty()) {
@@ -710,6 +761,98 @@ void MainView::show_csv_dialog(bool export_files) {
         load_panel();
         show_report("Some rows were not imported", report);
     });
+}
+
+/// Sets the function that runs a task on the UI thread. With it, covers decode on a background thread.
+void MainView::set_ui_poster(std::function<void(std::function<void()>)> post) {
+    post_ = std::move(post);
+    if (post_ && !decoder_) {
+        decoder_ = std::make_unique<dc::ThreadPool>(1);
+    }
+}
+
+/// Shows a picture in the cover box, or the placeholder text when there is no picture. Without a UI poster, the
+/// decode runs now. With one, it runs on the decode thread, and only the newest decode goes to the box.
+void MainView::show_cover(const dc::tags::Picture* picture, std::string placeholder) {
+    const std::uint64_t generation = ++cover_generation_;
+    cover_->clear_image();
+    cover_->set_placeholder(ui::Icon::disc, picture != nullptr ? "Loading the cover" : std::move(placeholder));
+    cover_->set_accessible_name("");
+    if (picture == nullptr) {
+        return;
+    }
+    auto job = std::make_shared<CoverJob>();
+    job->data = picture->data;
+    job->mime_type = picture->mime_type;
+    const auto decode = [job] { job->image = ui::decode_image(job->data, job->mime_type); };
+    const auto finish = [this, job, generation] {
+        if (generation != cover_generation_) {
+            return;
+        }
+        if (job->image.ok()) {
+            cover_->set_image(std::move(job->image).value());
+            cover_->set_accessible_name("Cover");
+        } else {
+            cover_->set_placeholder(ui::Icon::disc, "Cannot show the cover");
+        }
+        root_.context().invalidate();
+    };
+    if (!post_ || !decoder_) {
+        decode();
+        finish();
+        return;
+    }
+    std::weak_ptr<int> alive = alive_;
+    auto post = post_;
+    (void)decoder_->submit([decode, finish, alive, post] {
+        decode();
+        post([finish, alive] {
+            if (!alive.expired()) {
+                finish();
+            }
+        });
+    });
+}
+
+/// Turns the commands of a menu on or off just before the menu opens.
+void MainView::update_menu(std::size_t menu) {
+    if (menu == kLibraryMenu) {
+        const bool selected = !table_->selected_rows().empty();
+        (void)menu_bar_->set_item_enabled(kLibraryMenu, kAddToLibraryItem, library_ != nullptr && selected);
+        (void)menu_bar_->set_item_enabled(kLibraryMenu, kExportCsvItem, selected);
+    }
+}
+
+/// Makes a picture file the front cover of the selected files, as one undo step. Accepts JPEG and PNG files only.
+bool MainView::set_cover_from_file(const std::filesystem::path& file) {
+    const auto files = selected_files();
+    if (files.empty()) {
+        show_message("Set the cover", "Select the files first.");
+        return false;
+    }
+    std::vector<std::byte> data;
+    {
+        std::ifstream in(file, std::ios::binary);
+        for (char c = 0; in.get(c);) {
+            data.push_back(static_cast<std::byte>(c));
+        }
+    }
+    const auto info = inspect_picture(data);
+    if (!info || (info->format != "JPEG" && info->format != "PNG")) {
+        show_message("Set the cover", "The file is not a JPEG or PNG picture: " + dc::path_to_utf8(file.filename()));
+        return false;
+    }
+    if (!apply_panel()) {
+        return false;
+    }
+    dc::tags::Picture picture;
+    picture.type = dc::tags::PictureType::front_cover;
+    picture.mime_type = info->format == "PNG" ? "image/png" : "image/jpeg";
+    picture.data = std::move(data);
+    session_.set_front_cover(files, std::move(picture));
+    refresh();
+    load_panel();
+    return true;
 }
 
 }  // namespace label::app

@@ -13,8 +13,9 @@
 1. `label_model` does not use `dc_ui`. Put all logic that does not draw in `label_model`, and test it there.
 2. `label_app` builds its widgets on a `dc::ui::Root`. Tests use the root without a native window.
 3. Functions return `dc::Result<T>` or a `label::Report` for failures that can occur in normal use. They do not throw.
-4. The same code rules as core apply: C++20, the `.clang-format` file, a `///` summary above each function, tests for each function, and a benchmark for new hot-path code. Read [contributing.md in core](https://github.com/deckcast/core/blob/main/docs/contributing.md).
-5. A feature that more than one product needs goes into core, not into Label.
+4. Slow work does not run on the UI thread. The cover box decodes covers on a decode thread (`MainView::set_ui_poster` with `dc::ui::App::post`), and shows only the newest result. Without a poster, as in the tests, the decode runs at once.
+5. The same code rules as core apply: C++20, the `.clang-format` file, a `///` summary above each function, tests for each function, and a benchmark for new hot-path code. Read [contributing.md in core](https://github.com/deckcast/core/blob/main/docs/contributing.md).
+6. A feature that more than one product needs goes into core, not into Label.
 
 ## Source layout
 
@@ -53,6 +54,7 @@ A `Session` holds a `FileEntry` for each file: the path, the size, the tags and 
 
 `LibraryLink::open_shared()` finds the shared database profile of core (`dc::db::find_profile`), opens it, and opens the library with the origin `label`. Each change that Label writes to the library has this origin in the change log, so that the other products know where it came from.
 
+- `MainView` keeps the link. `MainView::connect_library()` and `disconnect_library()` change the database, and `show_database_dialog()` asks the user. The program does not connect a database by itself: it shows the dialog when it starts.
 - `Session::set_library()` connects a session to a link. The session then sets `FileEntry::in_library` for each file.
 - `Session::add_to_library()` adds files with `dc::library::Library::scan_file`.
 - When `save()` writes a file that is in the library, the link updates the track with the new tags, size and time. The other fields of the track, for example the rating and the play count, do not change.

@@ -7,10 +7,13 @@
 /// bar. The view works on a dc::ui::Root, so tests can use it without a native window.
 
 #include <label/app/file_table.hpp>
+#include <label/model/library_link.hpp>
 #include <label/model/session.hpp>
 
+#include <deckcast/base/thread_pool.hpp>
 #include <deckcast/ui/ui.hpp>
 
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -100,9 +103,19 @@ public:
     /// Runs the keyboard shortcuts of the window. Gives true when a shortcut matched.
     bool handle_shortcut(const dc::ui::KeyEvent& event);
 
-    /// Connects the view to the shared library, or disconnects it with nullptr. The link must live longer than the
-    /// view.
-    void set_library(LibraryLink* link);
+    /// Connects the view and the session to a database. The view keeps the link. A link that was open before closes.
+    void connect_library(std::unique_ptr<LibraryLink> link);
+
+    /// Closes the database. Label then works with the files only.
+    void disconnect_library();
+
+    /// Gives the open database, or nullptr when no database is connected.
+    [[nodiscard]] LibraryLink* library() const noexcept { return library_.get(); }
+
+    /// Shows the dialog that asks which database to connect (Library, Database...). Label shows it when it starts.
+    /// The buttons connect the shared DeckCast library, connect a database file, or keep the files only. While a
+    /// database is connected, the dialog also has Disconnect.
+    void show_database_dialog();
 
     /// Adds the selected files to the shared library (Library, Add to library, Ctrl+L).
     void add_to_library();
@@ -110,6 +123,28 @@ public:
     /// Asks for a CSV file with the system dialog. Export writes the selected files. Import puts the values into the
     /// open files with the same path.
     void show_csv_dialog(bool export_files);
+
+    /// Sets the function that runs a task on the UI thread, for example dc::ui::App::post. With it, the cover box
+    /// decodes covers on a background thread. Without it, the cover decodes at once, as in the tests.
+    void set_ui_poster(std::function<void(std::function<void()>)> post);
+
+    /// Turns the commands of a menu on or off from the state of the view. The menu bar calls it before a menu opens.
+    void update_menu(std::size_t menu);
+
+    /// Gives the menu bar.
+    [[nodiscard]] dc::ui::MenuBar& menu_bar() const noexcept { return *menu_bar_; }
+
+    /// Makes a JPEG or PNG file the front cover of the selected files, as one undo step. A file dropped on the cover
+    /// box does this. Gives false and shows a message when no file is selected or the file is not a JPEG or PNG.
+    bool set_cover_from_file(const std::filesystem::path& file);
+
+    /// Gives the cover box.
+    [[nodiscard]] dc::ui::ImageView& cover() const noexcept { return *cover_; }
+
+    /// The index of the Library menu, and of its commands that can be off.
+    static constexpr std::size_t kLibraryMenu = 3;
+    static constexpr std::size_t kAddToLibraryItem = 2;  ///< Library, Add to library.
+    static constexpr std::size_t kExportCsvItem = 4;     ///< Library, Export Mp3tag CSV.
 
     /// Sets the function that quits the program (File, Exit and Ctrl+Q).
     void on_quit(std::function<void()> fn) { on_quit_ = std::move(fn); }
@@ -128,7 +163,6 @@ public:
 
 private:
     struct Field;
-    class CoverArea;
 
     /// Builds the widget tree.
     void build();
@@ -141,6 +175,9 @@ private:
 
     /// Fills the tag panel from the selected files.
     void load_panel();
+
+    /// Shows a picture in the cover box, or the placeholder text when there is no picture.
+    void show_cover(const dc::tags::Picture* picture, std::string placeholder);
 
     /// Updates the status bar.
     void update_status();
@@ -161,7 +198,8 @@ private:
     std::shared_ptr<FileTableModel> model_;
     dc::ui::Table* table_{nullptr};
     dc::ui::StatusBar* status_{nullptr};
-    CoverArea* cover_{nullptr};
+    dc::ui::ImageView* cover_{nullptr};
+    dc::ui::MenuBar* menu_bar_{nullptr};
     dc::ui::Label* cover_text_{nullptr};
     std::vector<std::unique_ptr<Field>> fields_;
     std::vector<std::size_t> panel_files_;
@@ -169,6 +207,11 @@ private:
     std::string name_pattern_{default_name_pattern};
     std::string last_folder_;
     std::function<void()> on_quit_;
+    std::unique_ptr<LibraryLink> library_;
+    std::function<void(std::function<void()>)> post_;
+    std::uint64_t cover_generation_{0};
+    std::shared_ptr<int> alive_{std::make_shared<int>(0)};
+    std::unique_ptr<dc::ThreadPool> decoder_;  // Last: its destructor waits for the decode thread.
 };
 
 }  // namespace label::app

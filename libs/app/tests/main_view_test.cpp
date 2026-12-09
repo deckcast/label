@@ -12,18 +12,55 @@
 
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <cstdlib>
+#include <fstream>
+#include <functional>
+#include <mutex>
 #include <string>
+#include <system_error>
+#include <thread>
+#include <vector>
 
 namespace {
 
 namespace ui = dc::ui;
+using label::LibraryLink;
 using label::testing::make_wav;
 using label::testing::simple_tags;
 using label::testing::TempDir;
 
 /// The size of the view in the tests, in logical pixels.
 constexpr ui::Size kSize{1280, 800};
+
+/// Makes a 500 x 500 PNG file with a blue square on a yellow ground, and gives its bytes.
+std::vector<std::byte> make_cover_png(const TempDir& dir) {
+    ui::Image image;
+    image.width = 500;
+    image.height = 500;
+    image.pixels.resize(static_cast<std::size_t>(image.width) * static_cast<std::size_t>(image.height));
+    for (int y = 0; y < image.height; ++y) {
+        for (int x = 0; x < image.width; ++x) {
+            const bool inside = x >= 125 && x < 375 && y >= 125 && y < 375;
+            image.pixels[static_cast<std::size_t>(y) * static_cast<std::size_t>(image.width) +
+                         static_cast<std::size_t>(x)] = inside ? ui::Color::hex(0x2850C8) : ui::Color::hex(0xFAC828);
+        }
+    }
+    const auto file = dir.path() / "cover.png";
+    EXPECT_TRUE(ui::write_png(image, file).ok());
+    std::vector<std::byte> bytes;
+    {
+        // Close the file before it is removed: Windows cannot remove an open file.
+        std::ifstream in(file, std::ios::binary);
+        for (char c = 0; in.get(c);) {
+            bytes.push_back(static_cast<std::byte>(c));
+        }
+    }
+    std::error_code ec;
+    std::filesystem::remove(file, ec);
+    EXPECT_FALSE(ec) << ec.message();
+    return bytes;
+}
 
 /// Makes four files of one album by two artists, one with a cover.
 void make_files(const TempDir& dir) {
@@ -34,12 +71,7 @@ void make_files(const TempDir& dir) {
     t.genre = "Electronic";
     dc::tags::Picture cover;
     cover.mime_type = "image/png";
-    const unsigned char png[] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, 0, 0, 13,
-                                 'I',  'H', 'D', 'R', 0,    0,    1,    0xf4, 0, 0, 1, 0xf4};
-    for (unsigned char b : png) {
-        cover.data.push_back(static_cast<std::byte>(b));
-    }
-    cover.data.resize(40 * 1024);
+    cover.data = make_cover_png(dir);
     t.pictures.push_back(cover);
     make_wav(dir.path() / "01 Air - La Femme d'Argent.wav", t);
     t.pictures.clear();
@@ -76,7 +108,7 @@ TEST(MainView, Open) {
     Fixture f;
     EXPECT_EQ(f.session.size(), 4u);
     EXPECT_EQ(f.view.table().row_count(), 4u);
-    EXPECT_EQ(f.view.status_text(), "4 files | All saved | No library");
+    EXPECT_EQ(f.view.status_text(), "4 files | All saved | No database");
     EXPECT_EQ(f.view.panel_text("TITLE"), "");
 }
 
@@ -88,7 +120,7 @@ TEST(MainView, SelectOne) {
     EXPECT_EQ(f.view.panel_text("TITLE"), "Sexy Boy");
     EXPECT_EQ(f.view.panel_text("TRACK"), "2/4");
     EXPECT_EQ(f.view.panel_text("YEAR"), "1998");
-    EXPECT_EQ(f.view.status_text(), "4 files, 1 selected | All saved | No library");
+    EXPECT_EQ(f.view.status_text(), "4 files, 1 selected | All saved | No database");
 }
 
 /// Several files show "< keep >" for values that differ, and an edit changes only the edited fields.
@@ -106,7 +138,7 @@ TEST(MainView, EditSeveral) {
     EXPECT_EQ(f.session.dirty_count(), 4u);
     EXPECT_EQ(f.session.files()[2].tags.artist, "Air feat. Beth Hirsch");
     EXPECT_EQ(f.session.files()[3].tags.album, "Moon Safari (Remastered)");
-    EXPECT_EQ(f.view.status_text(), "4 files, 4 selected | 4 not saved | No library");
+    EXPECT_EQ(f.view.status_text(), "4 files, 4 selected | 4 not saved | No database");
 
     f.view.undo();
     EXPECT_EQ(f.session.dirty_count(), 0u);
@@ -162,8 +194,10 @@ TEST(MainView, Library) {
     config.file = f.dir.path() / "deckcast.sqlite";
     auto link = label::LibraryLink::open(config, "");
     ASSERT_TRUE(link.ok()) << link.error().message;
-    f.view.set_library(link.value().get());
-    EXPECT_EQ(f.view.status_text(), "4 files | All saved | Library: deckcast.sqlite");
+    LibraryLink* const db = link.value().get();
+    f.view.connect_library(std::move(link).value());
+    EXPECT_EQ(f.view.library(), db);
+    EXPECT_EQ(f.view.status_text(), "4 files | All saved | Database: deckcast.sqlite");
 
     f.view.select_file(1);
     ui::KeyEvent ctrl_l;
@@ -179,10 +213,143 @@ TEST(MainView, Library) {
     EXPECT_EQ(in_library, 1u);
     const auto& added = f.session.files()[selected.front()];
     EXPECT_TRUE(added.in_library);
-    const auto track = link.value()->track_of(added.path);
+    const auto track = db->track_of(added.path);
     ASSERT_TRUE(track.ok());
     EXPECT_TRUE(track.value().has_value());
-    f.view.set_library(nullptr);
+
+    f.view.disconnect_library();
+    EXPECT_EQ(f.view.library(), nullptr);
+    EXPECT_EQ(f.session.library(), nullptr);
+    EXPECT_EQ(f.view.status_text(), "4 files, 1 selected | All saved | No database");
+    for (const auto& file : f.session.files()) {
+        EXPECT_FALSE(file.in_library);
+    }
+}
+
+/// The cover box shows the decoded cover of one file, and a placeholder for files without a cover or with
+/// different covers.
+TEST(MainView, Cover) {
+    Fixture f;
+    f.view.select_file(0);
+    ASSERT_NE(f.view.cover().image(), nullptr);
+    EXPECT_EQ(f.view.cover().image()->width, 500);
+    EXPECT_EQ(f.view.cover().accessible_name(), "Cover");
+    f.view.select_file(1);
+    EXPECT_EQ(f.view.cover().image(), nullptr);
+    EXPECT_EQ(f.view.cover().accessible_name(), "No cover");
+    f.view.select_all();
+    EXPECT_EQ(f.view.cover().image(), nullptr);
+    EXPECT_EQ(f.view.cover().accessible_name(), "Different covers");
+}
+
+/// A PNG file dropped on the cover box is the new front cover of the selected files. Undo removes it. A file that
+/// is not a picture changes nothing.
+TEST(MainView, DropCover) {
+    Fixture f;
+    const auto png = f.dir.path() / "new cover.png";
+    {
+        const auto bytes = make_cover_png(f.dir);
+        std::ofstream out(png, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    }
+    f.view.select_file(1);
+    EXPECT_EQ(f.view.cover().image(), nullptr);
+    ASSERT_TRUE(f.view.set_cover_from_file(png));
+    ASSERT_NE(f.view.cover().image(), nullptr);
+    EXPECT_EQ(f.session.dirty_count(), 1u);
+
+    const auto text = f.dir.path() / "notes.txt";
+    std::ofstream(text) << "not a picture";
+    EXPECT_FALSE(f.view.set_cover_from_file(text));
+    EXPECT_EQ(f.session.dirty_count(), 1u);
+
+    f.view.undo();
+    EXPECT_EQ(f.session.dirty_count(), 0u);
+    EXPECT_EQ(f.view.cover().image(), nullptr);
+}
+
+/// With a UI poster, the cover decodes on the decode thread, and only the newest decode reaches the box.
+TEST(MainView, CoverOnDecodeThread) {
+    Fixture f;
+    std::mutex mutex;
+    std::vector<std::function<void()>> posted;
+    f.view.set_ui_poster([&](std::function<void()> task) {
+        const std::lock_guard lock(mutex);
+        posted.push_back(std::move(task));
+    });
+    const auto run_posted = [&](std::size_t count) {
+        for (int i = 0; i < 2000; ++i) {
+            {
+                const std::lock_guard lock(mutex);
+                if (posted.size() >= count) {
+                    break;
+                }
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        std::vector<std::function<void()>> tasks;
+        {
+            const std::lock_guard lock(mutex);
+            tasks.swap(posted);
+        }
+        ASSERT_EQ(tasks.size(), count);
+        for (auto& task : tasks) {
+            task();
+        }
+    };
+    f.view.select_file(0);
+    EXPECT_EQ(f.view.cover().image(), nullptr);
+    EXPECT_EQ(f.view.cover().accessible_name(), "Loading the cover");
+    run_posted(1);
+    ASSERT_NE(f.view.cover().image(), nullptr);
+
+    // A second selection before the first decode is shown: the old result is dropped.
+    f.view.select_file(1);
+    f.view.select_file(0);
+    f.view.select_file(1);
+    run_posted(1);
+    EXPECT_EQ(f.view.cover().image(), nullptr);
+    EXPECT_EQ(f.view.cover().accessible_name(), "No cover");
+}
+
+/// Add to library is off without a database or a selection. Export is off without a selection.
+TEST(MainView, LibraryMenuState) {
+    using label::app::MainView;
+    Fixture f;
+    const auto enabled = [&](std::size_t item) {
+        return f.view.menu_bar().menus()[MainView::kLibraryMenu].items[item].enabled;
+    };
+    EXPECT_EQ(f.view.menu_bar().menus()[MainView::kLibraryMenu].items[MainView::kAddToLibraryItem].text,
+              "Add to library");
+    EXPECT_EQ(f.view.menu_bar().menus()[MainView::kLibraryMenu].items[MainView::kExportCsvItem].text,
+              "Export Mp3tag CSV...");
+    f.view.update_menu(MainView::kLibraryMenu);
+    EXPECT_FALSE(enabled(MainView::kAddToLibraryItem));
+    EXPECT_FALSE(enabled(MainView::kExportCsvItem));
+    f.view.select_file(0);
+    f.view.update_menu(MainView::kLibraryMenu);
+    EXPECT_FALSE(enabled(MainView::kAddToLibraryItem));
+    EXPECT_TRUE(enabled(MainView::kExportCsvItem));
+    dc::db::Config config;
+    config.file = f.dir.path() / "deckcast.sqlite";
+    auto link = LibraryLink::open(config, "");
+    ASSERT_TRUE(link.ok()) << link.error().message;
+    f.view.connect_library(std::move(link).value());
+    f.view.update_menu(MainView::kLibraryMenu);
+    EXPECT_TRUE(enabled(MainView::kAddToLibraryItem));
+}
+
+/// The database dialog opens, and Add to library without a database changes nothing.
+TEST(MainView, NoDatabase) {
+    Fixture f;
+    f.view.show_database_dialog();
+    f.root.layout(kSize);
+    f.view.select_file(0);
+    f.view.add_to_library();
+    EXPECT_EQ(f.view.library(), nullptr);
+    for (const auto& file : f.session.files()) {
+        EXPECT_FALSE(file.in_library);
+    }
 }
 
 /// Tells if the environment variable LABEL_UPDATE_GOLDEN has the value 1.
@@ -244,6 +411,13 @@ TEST(MainViewGolden, Light) {
     f.view.select_all();
     f.root.set_focus(nullptr);
     expect_golden(f.root, "main_light");
+}
+
+/// The database dialog that Label shows when it starts matches its golden image.
+TEST(MainViewGolden, DatabaseDialog) {
+    Fixture f;
+    f.view.show_database_dialog();
+    expect_golden(f.root, "database_dialog");
 }
 
 }  // namespace

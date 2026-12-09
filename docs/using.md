@@ -24,6 +24,8 @@ deckcast-label ~/Music/Air "~/Music/Single.flac"
 2. Choose a folder, or one or more audio files, in the dialog of your system.
 3. Select **Open**.
 
+You can also drag folders and audio files from your file manager onto the Label window.
+
 On Linux, Label uses the file dialog of the desktop portal. When the system has no portal, Label shows its own file dialog.
 
 Label adds the audio files in the folder and in its subfolders. A file that is already in the list is not added again. When a file cannot be read, a dialog shows the file and the cause.
@@ -44,6 +46,10 @@ When the selected files have different values in a field, the field shows `< kee
 | A value | Gives the value to all selected files |
 
 Track and Disc number take "3" or "3/12". Year, Track, Disc number and BPM must be numbers. When a value is not valid, a dialog tells you, and the files do not change.
+
+The cover box shows the front cover of the selected files (JPEG or PNG), or the first picture when a file has no front cover. Next to it are the type, format, size and bytes of the picture. When the selected files have different covers, the box shows "Different covers".
+
+To set a new front cover, select the files, then drag a JPEG or PNG file onto the cover box. Select **Edit > Undo** to undo it. Save to write it.
 
 ## Undo
 
@@ -71,7 +77,20 @@ Use `%dummy%` for text to skip. Use `/` to read folder names, for example `%arti
 
 ## Library
 
-When Label starts, it opens the shared DeckCast library, if you set one up. The status bar shows the name of the library, or "No library". The **Library** column of the file list shows "Yes" for each file that is in the library.
+A database is optional. Without a database, Label works with the files only.
+
+When Label starts, it asks which database to connect:
+
+| Button | Effect |
+| --- | --- |
+| **Shared DeckCast library** | Connects the database that all DeckCast programs share. The button is disabled when Label cannot find the database settings |
+| **Choose database file...** | Connects a database file (`.sqlite` or `.db`) that you select |
+| **No database** | Label works with the files only |
+| **Disconnect** | Closes the database. Only when a database is connected |
+
+To connect a different database later, select **Library > Database...**. The status bar shows "Database:" and the name of the database, or "No database". The **Library** column of the file list shows "Yes" for each file that is in the library.
+
+When a database is connected:
 
 - **Library > Add to library** (Ctrl+L) adds the selected files to the library.
 - When you save a file that is in the library, Label also updates the track in the library. Floor, Air and the other DeckCast products then show the new tags.
@@ -105,5 +124,4 @@ When files have changes that are not saved, Label asks before it closes. Select 
 
 ## Limits of this version
 
-- The cover box shows if a cover is there, its type, format, size and bytes. It does not show the image yet, because `dc_ui` cannot draw images yet.
 - Online lookups, actions, the filter, extended tags, cover editing and export come in later milestones. Read [roadmap.md](roadmap.md).
