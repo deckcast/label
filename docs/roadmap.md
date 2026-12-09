@@ -14,10 +14,17 @@
 
 ## Milestone 3: the shared DeckCast database
 
-- Open the shared DeckCast library with the shared database profile of core (`dc_db` and `dc_library`). Add `db` and `library` to `DC_LIBRARIES`.
-- When Label saves a file that is in the library, update the track in the library, so that the change log tells Floor, Air and the other products.
+Milestone 1 already has these items:
+
+- Label opens the shared DeckCast library with the shared database profile of core (`dc_db` and `dc_library`).
+- When Label saves or renames a file that is in the library, it updates the track, so that the change log tells Floor, Air and the other products.
+- The file list shows which files are in the library, and Ctrl+L adds files to the library.
+- Import and export of the tag CSV format of Mp3tag.
+
+To do:
+
 - Keep the data of Label (saved filters, actions, column sets) in its own database module, `label`.
-- Show which files are in the library, and add files to the library.
+- Open files from the library: by artist, album, playlist or search.
 
 ## Milestone 4: batch work
 

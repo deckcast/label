@@ -6,6 +6,7 @@
 // tests/golden before you commit them.
 
 #include <label/app/main_view.hpp>
+#include <label/model/library_link.hpp>
 
 #include "test_files.hpp"
 
@@ -75,7 +76,7 @@ TEST(MainView, Open) {
     Fixture f;
     EXPECT_EQ(f.session.size(), 4u);
     EXPECT_EQ(f.view.table().row_count(), 4u);
-    EXPECT_EQ(f.view.status_text(), "4 files | All saved");
+    EXPECT_EQ(f.view.status_text(), "4 files | All saved | No library");
     EXPECT_EQ(f.view.panel_text("TITLE"), "");
 }
 
@@ -87,7 +88,7 @@ TEST(MainView, SelectOne) {
     EXPECT_EQ(f.view.panel_text("TITLE"), "Sexy Boy");
     EXPECT_EQ(f.view.panel_text("TRACK"), "2/4");
     EXPECT_EQ(f.view.panel_text("YEAR"), "1998");
-    EXPECT_EQ(f.view.status_text(), "4 files, 1 selected | All saved");
+    EXPECT_EQ(f.view.status_text(), "4 files, 1 selected | All saved | No library");
 }
 
 /// Several files show "< keep >" for values that differ, and an edit changes only the edited fields.
@@ -105,7 +106,7 @@ TEST(MainView, EditSeveral) {
     EXPECT_EQ(f.session.dirty_count(), 4u);
     EXPECT_EQ(f.session.files()[2].tags.artist, "Air feat. Beth Hirsch");
     EXPECT_EQ(f.session.files()[3].tags.album, "Moon Safari (Remastered)");
-    EXPECT_EQ(f.view.status_text(), "4 files, 4 selected | 4 not saved");
+    EXPECT_EQ(f.view.status_text(), "4 files, 4 selected | 4 not saved | No library");
 
     f.view.undo();
     EXPECT_EQ(f.session.dirty_count(), 0u);
@@ -152,6 +153,36 @@ TEST(MainView, Remove) {
     EXPECT_EQ(f.session.size(), 3u);
     EXPECT_EQ(f.view.table().row_count(), 3u);
     EXPECT_TRUE(f.view.selected_files().empty());
+}
+
+/// With a library, Ctrl+L adds the selected file, and the status bar and the Library column show it.
+TEST(MainView, Library) {
+    Fixture f;
+    dc::db::Config config;
+    config.file = f.dir.path() / "deckcast.sqlite";
+    auto link = label::LibraryLink::open(config, "");
+    ASSERT_TRUE(link.ok()) << link.error().message;
+    f.view.set_library(link.value().get());
+    EXPECT_EQ(f.view.status_text(), "4 files | All saved | Library: deckcast.sqlite");
+
+    f.view.select_file(1);
+    ui::KeyEvent ctrl_l;
+    ctrl_l.character = 'l';
+    ctrl_l.modifiers = ui::mod_control;
+    const auto selected = f.view.selected_files();
+    ASSERT_EQ(selected.size(), 1u);
+    EXPECT_TRUE(f.view.handle_shortcut(ctrl_l));
+    std::size_t in_library = 0;
+    for (const auto& file : f.session.files()) {
+        in_library += file.in_library ? 1 : 0;
+    }
+    EXPECT_EQ(in_library, 1u);
+    const auto& added = f.session.files()[selected.front()];
+    EXPECT_TRUE(added.in_library);
+    const auto track = link.value()->track_of(added.path);
+    ASSERT_TRUE(track.ok());
+    EXPECT_TRUE(track.value().has_value());
+    f.view.set_library(nullptr);
 }
 
 /// Tells if the environment variable LABEL_UPDATE_GOLDEN has the value 1.

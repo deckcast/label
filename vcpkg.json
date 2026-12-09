@@ -9,7 +9,14 @@
     "nlohmann-json",
     "benchmark",
     "gtest",
+    {
+      "name": "sqlite3",
+      "features": [
+        "fts5"
+      ]
+    },
     "taglib",
+    "pugixml",
     {
       "name": "freetype",
       "default-features": false

@@ -111,6 +111,12 @@ void MainView::build() {
              {"Tag - File name...", [this] { show_tag_to_filename(); }, "Alt+1"},
              {"File name - Tag...", [this] { show_filename_to_tag(); }, "Alt+2"},
          }},
+        {"Library",
+         {
+             {"Add to library", [this] { add_to_library(); }, "Ctrl+L"},
+             {"Import Mp3tag CSV...", [this] { show_csv_dialog(false); }},
+             {"Export Mp3tag CSV...", [this] { show_csv_dialog(true); }},
+         }},
         {"View",
          {
              {"Dark or light mode", [this] { toggle_mode(); }, "Ctrl+Shift+D"},
@@ -516,6 +522,8 @@ bool MainView::handle_shortcut(const ui::KeyEvent& e) {
         if (on_quit_) {
             on_quit_();
         }
+    } else if (ctrl && e.character == 'l') {
+        add_to_library();
     } else if (alt && e.character == '1') {
         show_tag_to_filename();
     } else if (alt && e.character == '2') {
@@ -617,7 +625,9 @@ void MainView::update_status() {
     }
     const std::size_t dirty = session_.dirty_count();
     status_->set_left(left);
-    status_->set_right(dirty == 0 ? std::string("All saved") : std::to_string(dirty) + " not saved");
+    std::string right = dirty == 0 ? std::string("All saved") : std::to_string(dirty) + " not saved";
+    right += session_.library() != nullptr ? " | Library: " + session_.library()->name() : " | No library";
+    status_->set_right(right);
 }
 
 /// Shows the failed files of a report.
@@ -643,6 +653,62 @@ void MainView::show_message(const std::string& title, const std::string& message
     dialog->set_body(std::make_unique<ui::Label>(message)).set_wrap(true);
     dialog->add_button("OK", {}, ui::DialogButton::accept);
     ui::Dialog::show(root_.context(), std::move(dialog));
+}
+
+/// Connects the view to the shared library.
+void MainView::set_library(LibraryLink* link) {
+    session_.set_library(link);
+    refresh();
+}
+
+/// Adds the selected files to the shared library.
+void MainView::add_to_library() {
+    const auto files = selected_files();
+    if (session_.library() == nullptr) {
+        show_message("Add to library", "No library is open. Label opens the shared DeckCast library when it starts.");
+        return;
+    }
+    if (files.empty()) {
+        show_message("Add to library", "Select the files to add first.");
+        return;
+    }
+    const Report report = session_.add_to_library(files);
+    refresh();
+    show_report("Some files were not added to the library", report);
+}
+
+/// Asks for a CSV file, then imports it into the open files or exports the selected files to it.
+void MainView::show_csv_dialog(bool export_files) {
+    const auto files = selected_files();
+    if (export_files && files.empty()) {
+        show_message("Export Mp3tag CSV", "Select the files to export first.");
+        return;
+    }
+    if (!apply_panel()) {
+        return;
+    }
+    ui::FileDialogOptions options;
+    options.mode = export_files ? ui::FileDialogMode::save : ui::FileDialogMode::open;
+    options.title = export_files ? "Export Mp3tag CSV" : "Import Mp3tag CSV";
+    options.file_name = "export.csv";
+    options.filters = {{"CSV files", {"*.csv"}}, {"All files", {}}};
+    ui::show_file_dialog(root_.context(), std::move(options), [this, files, export_files](ui::FileDialogResult r) {
+        if (r.status == ui::FileDialogStatus::failed) {
+            show_message("The dialog did not open", r.message);
+            return;
+        }
+        if (r.status != ui::FileDialogStatus::chosen || r.paths.empty()) {
+            return;
+        }
+        if (export_files) {
+            show_report("The CSV file was not written", session_.export_mp3tag_csv(files, r.paths.front()));
+            return;
+        }
+        const Report report = session_.import_mp3tag_csv(r.paths.front());
+        refresh();
+        load_panel();
+        show_report("Some rows were not imported", report);
+    });
 }
 
 }  // namespace label::app

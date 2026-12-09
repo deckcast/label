@@ -100,6 +100,17 @@ public:
     /// Runs the keyboard shortcuts of the window. Gives true when a shortcut matched.
     bool handle_shortcut(const dc::ui::KeyEvent& event);
 
+    /// Connects the view to the shared library, or disconnects it with nullptr. The link must live longer than the
+    /// view.
+    void set_library(LibraryLink* link);
+
+    /// Adds the selected files to the shared library (Library, Add to library, Ctrl+L).
+    void add_to_library();
+
+    /// Asks for a CSV file with the system dialog. Export writes the selected files. Import puts the values into the
+    /// open files with the same path.
+    void show_csv_dialog(bool export_files);
+
     /// Sets the function that quits the program (File, Exit and Ctrl+Q).
     void on_quit(std::function<void()> fn) { on_quit_ = std::move(fn); }
 

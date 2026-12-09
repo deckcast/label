@@ -53,6 +53,7 @@ std::vector<FileColumn> default_columns() {
         {"Year", "%year%", 56, 0, true},
         {"Genre", "%genre%", 96, 0, false},
         {"Length", "%_length%", 64, 0, true},
+        {"Library", "%_library%", 64, 0, false},
     };
 }
 

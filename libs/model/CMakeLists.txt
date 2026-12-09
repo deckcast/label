@@ -6,16 +6,22 @@ label_add_library(model
     src/convert.cpp
     src/fields.cpp
     src/format.cpp
+    src/library_link.cpp
     src/picture.cpp
     src/session.cpp
     src/text.cpp
   DEPS
     deckcast::base
     deckcast::tags
+    deckcast::db
+    deckcast::library
+  PRIVATE_DEPS
+    deckcast::exchange
   TESTS
     tests/convert_test.cpp
     tests/fields_test.cpp
     tests/format_test.cpp
+    tests/library_link_test.cpp
     tests/picture_test.cpp
     tests/session_test.cpp
     tests/text_test.cpp

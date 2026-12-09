@@ -11,6 +11,7 @@
 
 #include <label/model/convert.hpp>
 #include <label/model/format.hpp>
+#include <label/model/library_link.hpp>
 
 #include <deckcast/base/result.hpp>
 #include <deckcast/tags/tags.hpp>
@@ -38,12 +39,14 @@ struct FileEntry {
     std::uintmax_t size_bytes{0};  ///< The size of the file in bytes, when it was read.
     dc::tags::FileTags original;   ///< The tags and audio properties, as they are in the file.
     dc::tags::TrackTags tags;      ///< The tags with the changes that are not saved yet.
+    bool in_library{false};        ///< True when the file is a track of the shared library.
 
     /// Tells if the tags have changes that are not saved yet.
     [[nodiscard]] bool dirty() const { return tags != original.tags; }
 };
 
 /// Gives the fields of one file to a format string: the tags, and the file data (_FILENAME, _PATH...).
+/// `_LIBRARY` gives "Yes" for a file that is in the shared library, else an empty text.
 class FileFields : public FieldSource {
 public:
     /// Makes a source for a file. The file must live longer than the source.
@@ -111,6 +114,28 @@ public:
     /// Gives the files.
     [[nodiscard]] const std::vector<FileEntry>& files() const noexcept { return files_; }
 
+    /// Connects the session to the shared library, or disconnects it with nullptr. The link must live longer than
+    /// the session, or until the next call. With a link, save() updates the tracks of saved files, renames move
+    /// the tracks, and FileEntry::in_library tells which files are tracks.
+    void set_library(LibraryLink* link);
+
+    /// Gives the link to the shared library, or nullptr.
+    [[nodiscard]] LibraryLink* library() const noexcept { return library_; }
+
+    /// Adds the files at the indices to the shared library, or reads their tags again. The library reads the tags
+    /// from disk: changes that are not saved go into the library when save() writes them. Fails for all files
+    /// when there is no library.
+    Report add_to_library(const std::vector<std::size_t>& indices);
+
+    /// Reads an Mp3tag CSV export and puts its values into the files with the same path, as one undo step. Only
+    /// values that are not empty are used, so a column that the export does not have changes nothing. Gives the
+    /// number of files that changed, and the rows with no open file as errors.
+    Report import_mp3tag_csv(const std::filesystem::path& csv);
+
+    /// Writes the files at the indices, with their changes that are not saved, as an Mp3tag CSV file in the
+    /// columns of dc::exchange::mp3tag_export_template().
+    Report export_mp3tag_csv(const std::vector<std::size_t>& indices, const std::filesystem::path& csv) const;
+
     /// Gives the number of files.
     [[nodiscard]] std::size_t size() const noexcept { return files_.size(); }
 
@@ -174,7 +199,11 @@ private:
     /// Applies one side of a step: the old state when undo is true, else the new state.
     Report apply(const Step& step, bool undo);
 
+    /// Sets FileEntry::in_library of the files from the index on.
+    void mark_library(std::size_t from);
+
     std::vector<FileEntry> files_;
+    LibraryLink* library_{nullptr};
     std::vector<Step> history_;
     std::size_t applied_{0};
 };

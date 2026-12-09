@@ -9,9 +9,12 @@
 
 #include <deckcast/base/path.hpp>
 #include <deckcast/base/thread_pool.hpp>
+#include <deckcast/exchange/mp3tag.hpp>
 
 #include <algorithm>
+#include <fstream>
 #include <future>
+#include <iterator>
 #include <map>
 #include <set>
 #include <system_error>
@@ -135,6 +138,9 @@ std::string FileFields::field(std::string_view name) const {
     if (name == "_BITSPERSAMPLE") {
         return props.bits_per_sample > 0 ? std::to_string(props.bits_per_sample) : std::string{};
     }
+    if (name == "_LIBRARY") {
+        return file_.in_library ? "Yes" : "";
+    }
     if (name == "_FILESIZE") {
         return std::to_string(file_.size_bytes);
     }
@@ -246,6 +252,7 @@ Report Session::add(const std::vector<fs::path>& paths, const ScanOptions& optio
             job.get();
         }
     }
+    const std::size_t first_new = files_.size();
     for (std::size_t i = 0; i < found.size(); ++i) {
         if (results[i]) {
             files_.push_back(std::move(*results[i]));
@@ -254,6 +261,7 @@ Report Session::add(const std::vector<fs::path>& paths, const ScanOptions& optio
             report.errors.push_back({found[i].path, *failures[i]});
         }
     }
+    mark_library(first_new);
     return report;
 }
 
@@ -487,6 +495,14 @@ Report Session::save(const std::vector<std::size_t>& indices) {
             file.size_bytes = size;
         }
         ++report.done;
+        if (library_ != nullptr) {
+            auto synced = library_->file_saved(file.path, file.original);
+            if (!synced) {
+                report.errors.push_back(
+                    {file.path, dc::fail(synced.error().code, "The file is saved, but the library was not updated: " +
+                                                                  synced.error().message)});
+            }
+        }
     }
     return report;
 }
@@ -553,7 +569,146 @@ Report Session::apply(const Step& step, bool undo) {
         }
         files_[rename.index].path = to;
         ++report.done;
+        if (library_ != nullptr) {
+            auto moved = library_->file_moved(from, to);
+            if (!moved) {
+                report.errors.push_back(
+                    {to, dc::fail(moved.error().code,
+                                  "The file is renamed, but the library was not updated: " + moved.error().message)});
+            }
+        }
     }
+    return report;
+}
+
+/// Connects or disconnects the shared library.
+void Session::set_library(LibraryLink* link) {
+    library_ = link;
+    mark_library(0);
+}
+
+/// Asks the library which files are tracks.
+void Session::mark_library(std::size_t from) {
+    for (std::size_t i = from; i < files_.size(); ++i) {
+        files_[i].in_library = false;
+        if (library_ != nullptr) {
+            auto id = library_->track_of(files_[i].path);
+            files_[i].in_library = id.ok() && id.value().has_value();
+        }
+    }
+}
+
+/// Adds files to the library.
+Report Session::add_to_library(const std::vector<std::size_t>& indices) {
+    const auto files = clean(indices, files_.size());
+    if (library_ == nullptr) {
+        Report report;
+        for (std::size_t i : files) {
+            report.errors.push_back({files_[i].path, dc::fail(dc::ErrorCode::unsupported, "No library is open.")});
+        }
+        return report;
+    }
+    Report report;
+    for (std::size_t i : files) {
+        auto added = library_->add(files_[i].path);
+        if (!added) {
+            report.errors.push_back({files_[i].path, added.error()});
+            continue;
+        }
+        files_[i].in_library = true;
+        ++report.done;
+    }
+    return report;
+}
+
+/// Puts the values of an Mp3tag CSV export into the open files.
+Report Session::import_mp3tag_csv(const fs::path& csv) {
+    Report report;
+    std::ifstream in(csv, std::ios::binary);
+    if (!in) {
+        report.errors.push_back({csv, dc::fail(dc::ErrorCode::not_found, "The CSV file cannot be opened.")});
+        return report;
+    }
+    const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    auto rows = dc::exchange::parse_mp3tag_csv(bytes);
+    if (!rows) {
+        report.errors.push_back({csv, rows.error()});
+        return report;
+    }
+    std::map<std::string, std::size_t> by_path;
+    for (std::size_t i = 0; i < files_.size(); ++i) {
+        by_path[path_key(files_[i].path)] = i;
+    }
+    Step step;
+    for (const dc::library::Track& row : rows.value()) {
+        const auto it = by_path.find(path_key(row.path));
+        if (it == by_path.end()) {
+            report.errors.push_back(
+                {row.path, dc::fail(dc::ErrorCode::not_found, "The file of this row is not open in Label.")});
+            continue;
+        }
+        const std::size_t i = it->second;
+        dc::tags::TrackTags after = files_[i].tags;
+        const auto text = [](std::string& field, const std::string& value) {
+            if (!value.empty()) {
+                field = value;
+            }
+        };
+        const auto number = [](auto& field, const auto& value) {
+            if (value) {
+                field = value;
+            }
+        };
+        text(after.title, row.title);
+        text(after.artist, row.artist);
+        text(after.album, row.album);
+        text(after.album_artist, row.album_artist);
+        text(after.genre, row.genre);
+        text(after.composer, row.composer);
+        text(after.comment, row.comment);
+        text(after.grouping, row.grouping);
+        text(after.label, row.label);
+        text(after.isrc, row.isrc);
+        text(after.catalog_number, row.catalog_number);
+        text(after.barcode, row.barcode);
+        text(after.key, row.key);
+        text(after.date, row.date);
+        number(after.track_number, row.track_number);
+        number(after.track_total, row.track_total);
+        number(after.disc_number, row.disc_number);
+        number(after.disc_total, row.disc_total);
+        number(after.bpm, row.bpm);
+        number(after.replay_gain_track_gain, row.replay_gain_track);
+        number(after.replay_gain_album_gain, row.replay_gain_album);
+        if (after != files_[i].tags) {
+            step.changes.push_back({i, files_[i].tags, std::move(after)});
+            ++report.done;
+        }
+    }
+    if (!step.changes.empty()) {
+        (void)apply(step, false);
+        push(std::move(step));
+    }
+    return report;
+}
+
+/// Writes files as an Mp3tag CSV export.
+Report Session::export_mp3tag_csv(const std::vector<std::size_t>& indices, const fs::path& csv) const {
+    Report report;
+    std::vector<dc::library::Track> tracks;
+    for (std::size_t i : clean(indices, files_.size())) {
+        const FileEntry& f = files_[i];
+        tracks.push_back(to_track(f.path, dc::tags::FileTags{f.tags, f.original.properties}));
+    }
+    const std::string text = dc::exchange::format_mp3tag_csv(tracks);
+    std::ofstream out(csv, std::ios::binary | std::ios::trunc);
+    out.write(text.data(), static_cast<std::streamsize>(text.size()));
+    out.close();
+    if (!out) {
+        report.errors.push_back({csv, dc::fail(dc::ErrorCode::io, "The CSV file cannot be written.")});
+        return report;
+    }
+    report.done = tracks.size();
     return report;
 }
 

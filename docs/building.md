@@ -42,7 +42,7 @@ Do these steps:
 
 The program is `build/<preset>/app/deckcast-label`.
 
-`vcpkg.json` has only the third-party libraries of the core libraries that Label uses: TagLib, FreeType, HarfBuzz, stb and nlohmann-json, and GoogleTest and Google Benchmark for the tests. `vcpkg-configuration.json` adds the overlay ports of core (`external/core/ports`). Keep `builtin-baseline` the same as in core.
+`vcpkg.json` has only the third-party libraries of the core libraries that Label uses: TagLib, SQLite (with FTS5), pugixml, FreeType, HarfBuzz, stb and nlohmann-json, and GoogleTest and Google Benchmark for the tests. `vcpkg-configuration.json` adds the overlay ports of core (`external/core/ports`). Keep `builtin-baseline` the same as in core.
 
 ## Build without vcpkg
 
@@ -67,7 +67,7 @@ The top `CMakeLists.txt` adds `external/core` with `add_subdirectory(... EXCLUDE
 
 | Option | Value | Cause |
 | --- | --- | --- |
-| `DC_LIBRARIES` | `tags;ui` (`tags` when `LABEL_BUILD_APP` is OFF) | Core builds only `dc_base`, `dc_formats`, `dc_tags` and `dc_ui`, and finds only their third-party libraries |
+| `DC_LIBRARIES` | `tags;library;exchange;ui` (`tags;library;exchange` when `LABEL_BUILD_APP` is OFF) | Core builds only `dc_base`, `dc_formats`, `dc_tags`, `dc_db`, `dc_library`, `dc_exchange` and `dc_ui`, and finds only their third-party libraries |
 | `DC_BUILD_TESTS`, `DC_BUILD_BENCHMARKS`, `DC_BUILD_EXAMPLES` | OFF | Core tests itself in its own CI |
 | `DC_WITH_FFMPEG` | OFF | Label does not decode audio yet |
 | `DC_BUILD_UI` | Same as `LABEL_BUILD_APP` | The program needs `dc_ui` |

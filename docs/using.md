@@ -69,6 +69,19 @@ The extension does not change. The characters `\ / : * ? " < > |` become `_`. La
 
 Use `%dummy%` for text to skip. Use `/` to read folder names, for example `%artist%/%album%/%track% %title%`. Files that do not match the pattern do not change.
 
+## Library
+
+When Label starts, it opens the shared DeckCast library, if you set one up. The status bar shows the name of the library, or "No library". The **Library** column of the file list shows "Yes" for each file that is in the library.
+
+- **Library > Add to library** (Ctrl+L) adds the selected files to the library.
+- When you save a file that is in the library, Label also updates the track in the library. Floor, Air and the other DeckCast products then show the new tags.
+- When you rename a file that is in the library, Label moves the track to the new name.
+
+## Mp3tag CSV files
+
+- **Library > Export Mp3tag CSV** writes the tags of the selected files to a CSV file in the format of Mp3tag.
+- **Library > Import Mp3tag CSV** reads a CSV file of Mp3tag and gives its values to the open files with the same path. Empty values do not change a field. Select **Edit > Undo** to undo the import. Save to write the changes.
+
 ## Close
 
 When files have changes that are not saved, Label asks before it closes. Select **Save and close**, **Close without saving** or **Cancel**.
@@ -84,6 +97,7 @@ When files have changes that are not saved, Label asks before it closes. Select 
 | Ctrl+Z, Ctrl+Y | Undo, redo |
 | Ctrl+A | Select all files (in the file list) |
 | Del | Remove the selected files from the list |
+| Ctrl+L | Add the selected files to the library |
 | Alt+1 | Tag - File name |
 | Alt+2 | File name - Tag |
 | Ctrl+Shift+D | Dark or light mode |
