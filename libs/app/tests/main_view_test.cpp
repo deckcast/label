@@ -18,6 +18,7 @@
 #include <functional>
 #include <mutex>
 #include <string>
+#include <system_error>
 #include <thread>
 #include <vector>
 
@@ -47,12 +48,17 @@ std::vector<std::byte> make_cover_png(const TempDir& dir) {
     }
     const auto file = dir.path() / "cover.png";
     EXPECT_TRUE(ui::write_png(image, file).ok());
-    std::ifstream in(file, std::ios::binary);
     std::vector<std::byte> bytes;
-    for (char c = 0; in.get(c);) {
-        bytes.push_back(static_cast<std::byte>(c));
+    {
+        // Close the file before it is removed: Windows cannot remove an open file.
+        std::ifstream in(file, std::ios::binary);
+        for (char c = 0; in.get(c);) {
+            bytes.push_back(static_cast<std::byte>(c));
+        }
     }
-    std::filesystem::remove(file);
+    std::error_code ec;
+    std::filesystem::remove(file, ec);
+    EXPECT_FALSE(ec) << ec.message();
     return bytes;
 }
 
