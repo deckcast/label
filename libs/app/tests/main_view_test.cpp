@@ -242,6 +242,32 @@ TEST(MainView, Cover) {
     EXPECT_EQ(f.view.cover().accessible_name(), "Different covers");
 }
 
+/// A PNG file dropped on the cover box is the new front cover of the selected files. Undo removes it. A file that
+/// is not a picture changes nothing.
+TEST(MainView, DropCover) {
+    Fixture f;
+    const auto png = f.dir.path() / "new cover.png";
+    {
+        const auto bytes = make_cover_png(f.dir);
+        std::ofstream out(png, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    }
+    f.view.select_file(1);
+    EXPECT_EQ(f.view.cover().image(), nullptr);
+    ASSERT_TRUE(f.view.set_cover_from_file(png));
+    ASSERT_NE(f.view.cover().image(), nullptr);
+    EXPECT_EQ(f.session.dirty_count(), 1u);
+
+    const auto text = f.dir.path() / "notes.txt";
+    std::ofstream(text) << "not a picture";
+    EXPECT_FALSE(f.view.set_cover_from_file(text));
+    EXPECT_EQ(f.session.dirty_count(), 1u);
+
+    f.view.undo();
+    EXPECT_EQ(f.session.dirty_count(), 0u);
+    EXPECT_EQ(f.view.cover().image(), nullptr);
+}
+
 /// With a UI poster, the cover decodes on the decode thread, and only the newest decode reaches the box.
 TEST(MainView, CoverOnDecodeThread) {
     Fixture f;

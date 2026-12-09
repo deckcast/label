@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <fstream>
 
 namespace label::app {
 
@@ -104,6 +105,9 @@ void MainView::build() {
              {"Dark or light mode", [this] { toggle_mode(); }, "Ctrl+Shift+D"},
          }},
     });
+
+    // Files and folders dropped anywhere in the window open. A picture dropped on the cover box is the new cover.
+    page.on_drop_files([this](ui::Context&, const std::vector<std::filesystem::path>& files) { open(files); });
 
     menu_bar_->on_before_open([this](std::size_t menu) { update_menu(menu); });
 
@@ -199,6 +203,11 @@ std::unique_ptr<ui::Widget> MainView::build_panel() {
     auto& cover_row = column.emplace<ui::Stack>(ui::Axis::horizontal, 12.0f);
     cover_row.set_align(ui::Align::start);
     cover_ = &cover_row.emplace<ui::ImageView>(160.0f);
+    cover_->on_drop_files([this](ui::Context&, const std::vector<std::filesystem::path>& files) {
+        if (!files.empty()) {
+            (void)set_cover_from_file(files.front());
+        }
+    });
     cover_text_ = &cover_row.emplace<ui::Label>("", ui::TextRole::small);
     cover_text_->set_wrap(true);
     cover_text_->set_flex(1);
@@ -812,6 +821,38 @@ void MainView::update_menu(std::size_t menu) {
         (void)menu_bar_->set_item_enabled(kLibraryMenu, kAddToLibraryItem, library_ != nullptr && selected);
         (void)menu_bar_->set_item_enabled(kLibraryMenu, kExportCsvItem, selected);
     }
+}
+
+/// Makes a picture file the front cover of the selected files, as one undo step. Accepts JPEG and PNG files only.
+bool MainView::set_cover_from_file(const std::filesystem::path& file) {
+    const auto files = selected_files();
+    if (files.empty()) {
+        show_message("Set the cover", "Select the files first.");
+        return false;
+    }
+    std::vector<std::byte> data;
+    {
+        std::ifstream in(file, std::ios::binary);
+        for (char c = 0; in.get(c);) {
+            data.push_back(static_cast<std::byte>(c));
+        }
+    }
+    const auto info = inspect_picture(data);
+    if (!info || (info->format != "JPEG" && info->format != "PNG")) {
+        show_message("Set the cover", "The file is not a JPEG or PNG picture: " + dc::path_to_utf8(file.filename()));
+        return false;
+    }
+    if (!apply_panel()) {
+        return false;
+    }
+    dc::tags::Picture picture;
+    picture.type = dc::tags::PictureType::front_cover;
+    picture.mime_type = info->format == "PNG" ? "image/png" : "image/jpeg";
+    picture.data = std::move(data);
+    session_.set_front_cover(files, std::move(picture));
+    refresh();
+    load_panel();
+    return true;
 }
 
 }  // namespace label::app

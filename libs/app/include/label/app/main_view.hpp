@@ -134,6 +134,10 @@ public:
     /// Gives the menu bar.
     [[nodiscard]] dc::ui::MenuBar& menu_bar() const noexcept { return *menu_bar_; }
 
+    /// Makes a JPEG or PNG file the front cover of the selected files, as one undo step. A file dropped on the cover
+    /// box does this. Gives false and shows a message when no file is selected or the file is not a JPEG or PNG.
+    bool set_cover_from_file(const std::filesystem::path& file);
+
     /// Gives the cover box.
     [[nodiscard]] dc::ui::ImageView& cover() const noexcept { return *cover_; }
 

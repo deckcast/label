@@ -39,9 +39,3 @@ To do:
 
 - Import and export the action groups, the export templates, the column sets and the web sources of Mp3tag, so that users can move their work to Label and back.
 - Follow the clean-room rules of core: use the public documentation of the formats, and the study in deckcast/label-re-mp3tag only where its MECHANICS sheet permits.
-
-## Needs from core
-
-These items are for core, so that all products get them:
-
-- Drag and drop of files onto a window.
