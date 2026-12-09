@@ -12,13 +12,25 @@
 - Front covers from the Cover Art Archive.
 - Lyrics from LRCLIB.
 
-## Milestone 3: batch work
+## Milestone 3: the shared DeckCast database
+
+- Open the shared DeckCast library with the shared database profile of core (`dc_db` and `dc_library`). Add `db` and `library` to `DC_LIBRARIES`.
+- When Label saves a file that is in the library, update the track in the library, so that the change log tells Floor, Air and the other products.
+- Keep the data of Label (saved filters, actions, column sets) in its own database module, `label`.
+- Show which files are in the library, and add files to the library.
+
+## Milestone 4: batch work
 
 - Actions: named groups of steps (replace, regular expression, format value, case, remove fields, split and merge fields).
 - The filter of the file list.
 - Extended tags: all fields of a file, by name.
 - Cover editing: add, save and remove pictures of each type.
 - Export to CSV, HTML and M3U8.
+
+## Milestone 5: import and export with Mp3tag
+
+- Import and export the action groups, the export templates, the column sets and the web sources of Mp3tag, so that users can move their work to Label and back.
+- Follow the clean-room rules of core: use the public documentation of the formats, and the study in deckcast/label-re-mp3tag only where its MECHANICS sheet permits.
 
 ## Needs from core
 
