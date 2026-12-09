@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The DeckCast authors
+#pragma once
+
+/// @file
+/// The main view of Label: the menu bar, the toolbar, the tag panel with the cover, the file list and the status
+/// bar. The view works on a dc::ui::Root, so tests can use it without a native window.
+
+#include <label/app/file_table.hpp>
+#include <label/model/session.hpp>
+
+#include <deckcast/ui/ui.hpp>
+
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace label::app {
+
+/// The default format string of Tag - File name. The value is the default of the reference program.
+inline constexpr std::string_view default_name_format = "%artist% - %title%";
+
+/// The default pattern of File name - Tag. The value is the default of the reference program.
+inline constexpr std::string_view default_name_pattern = "%artist% - %title%";
+
+/// One field of the tag panel: a caption, the field name and the share of a row.
+struct PanelField {
+    std::string caption;   ///< The text above the field, for example "Album artist".
+    std::string field;     ///< The field name, for example "ALBUMARTIST".
+    float width{430};      ///< The width in logical pixels at 100%.
+    bool row_start{true};  ///< True when the field starts a new row. False puts it on the row of the field before.
+};
+
+/// Gives the default fields of the tag panel. The sizes follow the tag panel of the reference program.
+[[nodiscard]] std::vector<PanelField> default_panel_fields();
+
+/// The main view. It builds its widgets into a Root and keeps them in step with a Session.
+class MainView {
+public:
+    /// Builds the view in the root for the session. The session must live longer than the view.
+    MainView(dc::ui::Root& root, Session& session);
+
+    /// Frees the view. The widgets stay in the root.
+    ~MainView();
+
+    MainView(const MainView&) = delete;
+    MainView& operator=(const MainView&) = delete;
+
+    /// Adds files and folders to the session and shows them. Errors are shown in a dialog.
+    void open(const std::vector<std::filesystem::path>& paths);
+
+    /// Gives the indices of the selected files, in file order.
+    [[nodiscard]] std::vector<std::size_t> selected_files() const;
+
+    /// Selects one file by its index, or nothing with RowList::no_row.
+    void select_file(std::size_t file);
+
+    /// Selects all files.
+    void select_all();
+
+    /// Puts the edits of the tag panel into the session as changes that are not saved yet. Gives false and shows
+    /// the error when a value is not valid, for example "x" for Track.
+    bool apply_panel();
+
+    /// Applies the tag panel and saves the selected files.
+    void save();
+
+    /// Applies the tag panel and saves all changed files.
+    void save_all();
+
+    /// Undoes the last step.
+    void undo();
+
+    /// Does the last undone step again.
+    void redo();
+
+    /// Gives the selected files their tags from disk again.
+    void revert();
+
+    /// Removes the selected files from the list. Changes that are not saved are lost.
+    void remove_selected();
+
+    /// Shows the system dialog that asks for a folder to open.
+    void show_open_dialog();
+
+    /// Shows the system dialog that asks for a folder (true) or for audio files (false), and opens the choice.
+    void show_open(bool folder);
+
+    /// Shows the Tag - File name dialog for the selected files.
+    void show_tag_to_filename();
+
+    /// Shows the File name - Tag dialog for the selected files.
+    void show_filename_to_tag();
+
+    /// Changes between dark and light mode.
+    void toggle_mode();
+
+    /// Runs the keyboard shortcuts of the window. Gives true when a shortcut matched.
+    bool handle_shortcut(const dc::ui::KeyEvent& event);
+
+    /// Connects the view to the shared library, or disconnects it with nullptr. The link must live longer than the
+    /// view.
+    void set_library(LibraryLink* link);
+
+    /// Adds the selected files to the shared library (Library, Add to library, Ctrl+L).
+    void add_to_library();
+
+    /// Asks for a CSV file with the system dialog. Export writes the selected files. Import puts the values into the
+    /// open files with the same path.
+    void show_csv_dialog(bool export_files);
+
+    /// Sets the function that quits the program (File, Exit and Ctrl+Q).
+    void on_quit(std::function<void()> fn) { on_quit_ = std::move(fn); }
+
+    /// Gives the text of the status bar, for tests.
+    [[nodiscard]] std::string status_text() const;
+
+    /// Gives the text of a tag panel field, for tests. Gives an empty text for a field that is not in the panel.
+    [[nodiscard]] std::string panel_text(std::string_view field) const;
+
+    /// Sets the text of a tag panel field, as if the user typed it.
+    void set_panel_text(std::string_view field, std::string text);
+
+    /// Gives the table of the file list.
+    [[nodiscard]] dc::ui::Table& table() const noexcept { return *table_; }
+
+private:
+    struct Field;
+    class CoverArea;
+
+    /// Builds the widget tree.
+    void build();
+
+    /// Builds the tag panel and gives it.
+    std::unique_ptr<dc::ui::Widget> build_panel();
+
+    /// Shows the files of the session after it changed.
+    void refresh();
+
+    /// Fills the tag panel from the selected files.
+    void load_panel();
+
+    /// Updates the status bar.
+    void update_status();
+
+    /// Shows a dialog with the files of a report that failed. Does nothing when the report has no errors.
+    void show_report(const std::string& title, const Report& report);
+
+    /// Shows a dialog with one message.
+    void show_message(const std::string& title, const std::string& message);
+
+    /// Shows a dialog that asks for a format string, shows the result for the first file, and runs an action.
+    void show_format_dialog(const std::string& title, const std::string& prompt, std::string initial,
+                            std::function<std::string(const std::string&)> preview,
+                            std::function<void(const std::string&)> action);
+
+    dc::ui::Root& root_;
+    Session& session_;
+    std::shared_ptr<FileTableModel> model_;
+    dc::ui::Table* table_{nullptr};
+    dc::ui::StatusBar* status_{nullptr};
+    CoverArea* cover_{nullptr};
+    dc::ui::Label* cover_text_{nullptr};
+    std::vector<std::unique_ptr<Field>> fields_;
+    std::vector<std::size_t> panel_files_;
+    std::string name_format_{default_name_format};
+    std::string name_pattern_{default_name_pattern};
+    std::string last_folder_;
+    std::function<void()> on_quit_;
+};
+
+}  // namespace label::app
