@@ -18,6 +18,7 @@
 namespace {
 
 namespace ui = dc::ui;
+using label::LibraryLink;
 using label::testing::make_wav;
 using label::testing::simple_tags;
 using label::testing::TempDir;
@@ -76,7 +77,7 @@ TEST(MainView, Open) {
     Fixture f;
     EXPECT_EQ(f.session.size(), 4u);
     EXPECT_EQ(f.view.table().row_count(), 4u);
-    EXPECT_EQ(f.view.status_text(), "4 files | All saved | No library");
+    EXPECT_EQ(f.view.status_text(), "4 files | All saved | No database");
     EXPECT_EQ(f.view.panel_text("TITLE"), "");
 }
 
@@ -88,7 +89,7 @@ TEST(MainView, SelectOne) {
     EXPECT_EQ(f.view.panel_text("TITLE"), "Sexy Boy");
     EXPECT_EQ(f.view.panel_text("TRACK"), "2/4");
     EXPECT_EQ(f.view.panel_text("YEAR"), "1998");
-    EXPECT_EQ(f.view.status_text(), "4 files, 1 selected | All saved | No library");
+    EXPECT_EQ(f.view.status_text(), "4 files, 1 selected | All saved | No database");
 }
 
 /// Several files show "< keep >" for values that differ, and an edit changes only the edited fields.
@@ -106,7 +107,7 @@ TEST(MainView, EditSeveral) {
     EXPECT_EQ(f.session.dirty_count(), 4u);
     EXPECT_EQ(f.session.files()[2].tags.artist, "Air feat. Beth Hirsch");
     EXPECT_EQ(f.session.files()[3].tags.album, "Moon Safari (Remastered)");
-    EXPECT_EQ(f.view.status_text(), "4 files, 4 selected | 4 not saved | No library");
+    EXPECT_EQ(f.view.status_text(), "4 files, 4 selected | 4 not saved | No database");
 
     f.view.undo();
     EXPECT_EQ(f.session.dirty_count(), 0u);
@@ -162,8 +163,10 @@ TEST(MainView, Library) {
     config.file = f.dir.path() / "deckcast.sqlite";
     auto link = label::LibraryLink::open(config, "");
     ASSERT_TRUE(link.ok()) << link.error().message;
-    f.view.set_library(link.value().get());
-    EXPECT_EQ(f.view.status_text(), "4 files | All saved | Library: deckcast.sqlite");
+    LibraryLink* const db = link.value().get();
+    f.view.connect_library(std::move(link).value());
+    EXPECT_EQ(f.view.library(), db);
+    EXPECT_EQ(f.view.status_text(), "4 files | All saved | Database: deckcast.sqlite");
 
     f.view.select_file(1);
     ui::KeyEvent ctrl_l;
@@ -179,10 +182,30 @@ TEST(MainView, Library) {
     EXPECT_EQ(in_library, 1u);
     const auto& added = f.session.files()[selected.front()];
     EXPECT_TRUE(added.in_library);
-    const auto track = link.value()->track_of(added.path);
+    const auto track = db->track_of(added.path);
     ASSERT_TRUE(track.ok());
     EXPECT_TRUE(track.value().has_value());
-    f.view.set_library(nullptr);
+
+    f.view.disconnect_library();
+    EXPECT_EQ(f.view.library(), nullptr);
+    EXPECT_EQ(f.session.library(), nullptr);
+    EXPECT_EQ(f.view.status_text(), "4 files, 1 selected | All saved | No database");
+    for (const auto& file : f.session.files()) {
+        EXPECT_FALSE(file.in_library);
+    }
+}
+
+/// The database dialog opens, and Add to library without a database changes nothing.
+TEST(MainView, NoDatabase) {
+    Fixture f;
+    f.view.show_database_dialog();
+    f.root.layout(kSize);
+    f.view.select_file(0);
+    f.view.add_to_library();
+    EXPECT_EQ(f.view.library(), nullptr);
+    for (const auto& file : f.session.files()) {
+        EXPECT_FALSE(file.in_library);
+    }
 }
 
 /// Tells if the environment variable LABEL_UPDATE_GOLDEN has the value 1.
@@ -244,6 +267,13 @@ TEST(MainViewGolden, Light) {
     f.view.select_all();
     f.root.set_focus(nullptr);
     expect_golden(f.root, "main_light");
+}
+
+/// The database dialog that Label shows when it starts matches its golden image.
+TEST(MainViewGolden, DatabaseDialog) {
+    Fixture f;
+    f.view.show_database_dialog();
+    expect_golden(f.root, "database_dialog");
 }
 
 }  // namespace

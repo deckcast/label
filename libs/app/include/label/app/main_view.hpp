@@ -7,6 +7,7 @@
 /// bar. The view works on a dc::ui::Root, so tests can use it without a native window.
 
 #include <label/app/file_table.hpp>
+#include <label/model/library_link.hpp>
 #include <label/model/session.hpp>
 
 #include <deckcast/ui/ui.hpp>
@@ -100,9 +101,19 @@ public:
     /// Runs the keyboard shortcuts of the window. Gives true when a shortcut matched.
     bool handle_shortcut(const dc::ui::KeyEvent& event);
 
-    /// Connects the view to the shared library, or disconnects it with nullptr. The link must live longer than the
-    /// view.
-    void set_library(LibraryLink* link);
+    /// Connects the view and the session to a database. The view keeps the link. A link that was open before closes.
+    void connect_library(std::unique_ptr<LibraryLink> link);
+
+    /// Closes the database. Label then works with the files only.
+    void disconnect_library();
+
+    /// Gives the open database, or nullptr when no database is connected.
+    [[nodiscard]] LibraryLink* library() const noexcept { return library_.get(); }
+
+    /// Shows the dialog that asks which database to connect (Library, Database...). Label shows it when it starts.
+    /// The buttons connect the shared DeckCast library, connect a database file, or keep the files only. While a
+    /// database is connected, the dialog also has Disconnect.
+    void show_database_dialog();
 
     /// Adds the selected files to the shared library (Library, Add to library, Ctrl+L).
     void add_to_library();
@@ -169,6 +180,7 @@ private:
     std::string name_pattern_{default_name_pattern};
     std::string last_folder_;
     std::function<void()> on_quit_;
+    std::unique_ptr<LibraryLink> library_;
 };
 
 }  // namespace label::app

@@ -40,13 +40,6 @@ int main(int argc, char** argv) {
     };
     view.on_quit(quit);
 
-    // The shared DeckCast library. Without it, Label still edits files, and the status bar says so.
-    auto library = label::LibraryLink::open_shared();
-    if (library.ok()) {
-        view.set_library(library.value().get());
-    } else {
-        std::fprintf(stderr, "deckcast-label: the shared library did not open: %s\n", library.error().message.c_str());
-    }
     window.set_on_key([&](const ui::KeyEvent& e) { (void)view.handle_shortcut(e); });
 
     // Ask before the window closes with changes that are not saved.
@@ -82,5 +75,7 @@ int main(int argc, char** argv) {
     if (!paths.empty()) {
         view.open(paths);
     }
+    // Ask which database to connect. Without one, Label works with the files only.
+    view.show_database_dialog();
     return app->run();
 }

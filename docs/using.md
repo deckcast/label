@@ -71,7 +71,20 @@ Use `%dummy%` for text to skip. Use `/` to read folder names, for example `%arti
 
 ## Library
 
-When Label starts, it opens the shared DeckCast library, if you set one up. The status bar shows the name of the library, or "No library". The **Library** column of the file list shows "Yes" for each file that is in the library.
+A database is optional. Without a database, Label works with the files only.
+
+When Label starts, it asks which database to connect:
+
+| Button | Effect |
+| --- | --- |
+| **Shared DeckCast library** | Connects the database that all DeckCast programs share. The button is disabled when Label cannot find the database settings |
+| **Choose database file...** | Connects a database file (`.sqlite` or `.db`) that you select |
+| **No database** | Label works with the files only |
+| **Disconnect** | Closes the database. Only when a database is connected |
+
+To connect a different database later, select **Library > Database...**. The status bar shows "Database:" and the name of the database, or "No database". The **Library** column of the file list shows "Yes" for each file that is in the library.
+
+When a database is connected:
 
 - **Library > Add to library** (Ctrl+L) adds the selected files to the library.
 - When you save a file that is in the library, Label also updates the track in the library. Floor, Air and the other DeckCast products then show the new tags.

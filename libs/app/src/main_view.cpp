@@ -8,6 +8,7 @@
 #include <label/model/picture.hpp>
 
 #include <deckcast/base/path.hpp>
+#include <deckcast/db/profile.hpp>
 
 #include <algorithm>
 
@@ -76,7 +77,10 @@ MainView::MainView(ui::Root& root, Session& session) : root_(root), session_(ses
 }
 
 /// Frees the view.
-MainView::~MainView() = default;
+/// Disconnects the session from the database before the link closes.
+MainView::~MainView() {
+    session_.set_library(nullptr);
+}
 
 /// Builds the menu bar, the toolbar, the panes and the status bar.
 void MainView::build() {
@@ -113,6 +117,8 @@ void MainView::build() {
          }},
         {"Library",
          {
+             {"Database...", [this] { show_database_dialog(); }},
+             ui::MenuItem::separator(),
              {"Add to library", [this] { add_to_library(); }, "Ctrl+L"},
              {"Import Mp3tag CSV...", [this] { show_csv_dialog(false); }},
              {"Export Mp3tag CSV...", [this] { show_csv_dialog(true); }},
@@ -627,7 +633,7 @@ void MainView::update_status() {
     const std::size_t dirty = session_.dirty_count();
     status_->set_left(left);
     std::string right = dirty == 0 ? std::string("All saved") : std::to_string(dirty) + " not saved";
-    right += session_.library() != nullptr ? " | Library: " + session_.library()->name() : " | No library";
+    right += library_ != nullptr ? " | Database: " + library_->name() : " | No database";
     status_->set_right(right);
 }
 
@@ -656,17 +662,75 @@ void MainView::show_message(const std::string& title, const std::string& message
     ui::Dialog::show(root_.context(), std::move(dialog));
 }
 
-/// Connects the view to the shared library.
-void MainView::set_library(LibraryLink* link) {
-    session_.set_library(link);
+/// Connects the view and the session to a database, and closes the database that was open before.
+void MainView::connect_library(std::unique_ptr<LibraryLink> link) {
+    session_.set_library(link.get());
+    library_ = std::move(link);
     refresh();
+}
+
+/// Disconnects the session and closes the database.
+void MainView::disconnect_library() {
+    session_.set_library(nullptr);
+    library_.reset();
+    refresh();
+}
+
+/// Asks which database to connect: the shared library, a database file, or none.
+void MainView::show_database_dialog() {
+    auto dialog = std::make_unique<ui::Dialog>("Connect to a database?", 580.0f);
+    dialog
+        ->set_body(std::make_unique<ui::Label>("A database keeps your library and shares it with the other DeckCast "
+                                               "programs. Without one, Label works with the files only."))
+        .set_wrap(true);
+    if (library_ != nullptr) {
+        dialog->add_button("Disconnect", [this] { disconnect_library(); });
+    }
+    dialog->add_button("No database", {}, ui::DialogButton::cancel);
+    dialog->add_button("Choose database file...", [this] {
+        ui::FileDialogOptions options;
+        options.mode = ui::FileDialogMode::open;
+        options.title = "Choose database file";
+        options.filters = {{"Databases", {"*.sqlite", "*.db"}}, {"All files", {}}};
+        ui::show_file_dialog(root_.context(), std::move(options), [this](ui::FileDialogResult r) {
+            if (r.status == ui::FileDialogStatus::failed) {
+                show_message("The dialog did not open", r.message);
+                return;
+            }
+            if (r.status != ui::FileDialogStatus::chosen || r.paths.empty()) {
+                return;
+            }
+            dc::db::Config config;
+            config.file = r.paths.front();
+            config.create = false;
+            auto link = LibraryLink::open(config, "");
+            if (!link.ok()) {
+                show_message("The database did not open", link.error().message);
+                return;
+            }
+            connect_library(std::move(link).value());
+        });
+    });
+    auto& shared = dialog->add_button(
+        "Shared DeckCast library",
+        [this] {
+            auto link = LibraryLink::open_shared();
+            if (!link.ok()) {
+                show_message("The database did not open", link.error().message);
+                return;
+            }
+            connect_library(std::move(link).value());
+        },
+        ui::DialogButton::accept);
+    shared.set_enabled(dc::db::find_profile().ok());
+    ui::Dialog::show(root_.context(), std::move(dialog));
 }
 
 /// Adds the selected files to the shared library.
 void MainView::add_to_library() {
     const auto files = selected_files();
     if (session_.library() == nullptr) {
-        show_message("Add to library", "No library is open. Label opens the shared DeckCast library when it starts.");
+        show_message("Add to library", "No database is connected. Select Library, Database... to connect one.");
         return;
     }
     if (files.empty()) {

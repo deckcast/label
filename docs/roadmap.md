@@ -16,13 +16,14 @@
 
 Milestone 1 already has these items:
 
-- Label opens the shared DeckCast library with the shared database profile of core (`dc_db` and `dc_library`).
+- When Label starts, it asks which database to connect: the shared DeckCast library (the shared database profile of core), a database file, or none. Without a database, Label works with the files only. Library, Database... changes the database later.
 - When Label saves or renames a file that is in the library, it updates the track, so that the change log tells Floor, Air and the other products.
 - The file list shows which files are in the library, and Ctrl+L adds files to the library.
 - Import and export of the tag CSV format of Mp3tag.
 
 To do:
 
+- Remember the choice of database, and a list of saved databases for all DeckCast programs.
 - Keep the data of Label (saved filters, actions, column sets) in its own database module, `label`.
 - Open files from the library: by artist, album, playlist or search.
 

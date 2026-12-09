@@ -53,6 +53,7 @@ A `Session` holds a `FileEntry` for each file: the path, the size, the tags and 
 
 `LibraryLink::open_shared()` finds the shared database profile of core (`dc::db::find_profile`), opens it, and opens the library with the origin `label`. Each change that Label writes to the library has this origin in the change log, so that the other products know where it came from.
 
+- `MainView` keeps the link. `MainView::connect_library()` and `disconnect_library()` change the database, and `show_database_dialog()` asks the user. The program does not connect a database by itself: it shows the dialog when it starts.
 - `Session::set_library()` connects a session to a link. The session then sets `FileEntry::in_library` for each file.
 - `Session::add_to_library()` adds files with `dc::library::Library::scan_file`.
 - When `save()` writes a file that is in the library, the link updates the track with the new tags, size and time. The other fields of the track, for example the rating and the play count, do not change.
