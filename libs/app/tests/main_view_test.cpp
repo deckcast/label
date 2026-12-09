@@ -1,0 +1,218 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 The DeckCast authors
+
+// Tests of the main view on a Root without a native window, and golden images of the whole view. To make new
+// golden images after an intended change, run the tests with LABEL_UPDATE_GOLDEN=1 and check the new PNG files in
+// tests/golden before you commit them.
+
+#include <label/app/main_view.hpp>
+
+#include "test_files.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cstdlib>
+#include <string>
+
+namespace {
+
+namespace ui = dc::ui;
+using label::testing::make_wav;
+using label::testing::simple_tags;
+using label::testing::TempDir;
+
+/// The size of the view in the tests, in logical pixels.
+constexpr ui::Size kSize{1280, 800};
+
+/// Makes four files of one album by two artists, one with a cover.
+void make_files(const TempDir& dir) {
+    auto t = simple_tags("La Femme d'Argent", "Air", "Moon Safari");
+    t.track_number = 1;
+    t.track_total = 4;
+    t.date = "1998";
+    t.genre = "Electronic";
+    dc::tags::Picture cover;
+    cover.mime_type = "image/png";
+    const unsigned char png[] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, 0, 0, 13,
+                                 'I',  'H', 'D', 'R', 0,    0,    1,    0xf4, 0, 0, 1, 0xf4};
+    for (unsigned char b : png) {
+        cover.data.push_back(static_cast<std::byte>(b));
+    }
+    cover.data.resize(40 * 1024);
+    t.pictures.push_back(cover);
+    make_wav(dir.path() / "01 Air - La Femme d'Argent.wav", t);
+    t.pictures.clear();
+    t.title = "Sexy Boy";
+    t.track_number = 2;
+    make_wav(dir.path() / "02 Air - Sexy Boy.wav", t);
+    t.title = "All I Need";
+    t.artist = "Air feat. Beth Hirsch";
+    t.track_number = 3;
+    make_wav(dir.path() / "03 Air - All I Need.wav", t);
+    t.title = "Kelly Watch the Stars";
+    t.artist = "Air";
+    t.track_number = 4;
+    make_wav(dir.path() / "04 Air - Kelly Watch the Stars.wav", t);
+}
+
+/// A view on a root, with the test files open.
+struct Fixture {
+    TempDir dir{"view"};
+    ui::Root root{ui::Theme::make(ui::Product::label, ui::Mode::dark)};
+    label::Session session;
+    label::app::MainView view{root, session};
+
+    /// Opens the test files and lays out the view.
+    Fixture() {
+        make_files(dir);
+        view.open({dir.path()});
+        root.layout(kSize);
+    }
+};
+
+/// Opening a folder shows its files in the list and the status bar.
+TEST(MainView, Open) {
+    Fixture f;
+    EXPECT_EQ(f.session.size(), 4u);
+    EXPECT_EQ(f.view.table().row_count(), 4u);
+    EXPECT_EQ(f.view.status_text(), "4 files | All saved");
+    EXPECT_EQ(f.view.panel_text("TITLE"), "");
+}
+
+/// One selected file fills the panel with its values.
+TEST(MainView, SelectOne) {
+    Fixture f;
+    f.view.select_file(1);
+    EXPECT_EQ(f.view.selected_files(), (std::vector<std::size_t>{1}));
+    EXPECT_EQ(f.view.panel_text("TITLE"), "Sexy Boy");
+    EXPECT_EQ(f.view.panel_text("TRACK"), "2/4");
+    EXPECT_EQ(f.view.panel_text("YEAR"), "1998");
+    EXPECT_EQ(f.view.status_text(), "4 files, 1 selected | All saved");
+}
+
+/// Several files show "< keep >" for values that differ, and an edit changes only the edited fields.
+TEST(MainView, EditSeveral) {
+    Fixture f;
+    f.view.select_all();
+    EXPECT_EQ(f.view.selected_files().size(), 4u);
+    EXPECT_EQ(f.view.panel_text("ALBUM"), "Moon Safari");
+    EXPECT_EQ(f.view.panel_text("ARTIST"), label::keep_text);
+    EXPECT_EQ(f.view.panel_text("TITLE"), label::keep_text);
+
+    f.view.set_panel_text("ALBUM", "Moon Safari (Remastered)");
+    f.view.set_panel_text("COMMENT", std::string(label::blank_text));
+    ASSERT_TRUE(f.view.apply_panel());
+    EXPECT_EQ(f.session.dirty_count(), 4u);
+    EXPECT_EQ(f.session.files()[2].tags.artist, "Air feat. Beth Hirsch");
+    EXPECT_EQ(f.session.files()[3].tags.album, "Moon Safari (Remastered)");
+    EXPECT_EQ(f.view.status_text(), "4 files, 4 selected | 4 not saved");
+
+    f.view.undo();
+    EXPECT_EQ(f.session.dirty_count(), 0u);
+    EXPECT_EQ(f.view.panel_text("ALBUM"), "Moon Safari");
+}
+
+/// A value that is not valid for the field changes nothing.
+TEST(MainView, InvalidValue) {
+    Fixture f;
+    f.view.select_file(0);
+    f.view.set_panel_text("TRACK", "first");
+    EXPECT_FALSE(f.view.apply_panel());
+    EXPECT_EQ(f.session.dirty_count(), 0u);
+}
+
+/// Save writes the selected files, and a shortcut runs the command.
+TEST(MainView, SaveAndShortcuts) {
+    Fixture f;
+    f.view.select_file(0);
+    f.view.set_panel_text("GENRE", "Downtempo");
+    ui::KeyEvent ctrl_s;
+    ctrl_s.character = 's';
+    ctrl_s.modifiers = ui::mod_control;
+    EXPECT_TRUE(f.view.handle_shortcut(ctrl_s));
+    EXPECT_EQ(f.session.dirty_count(), 0u);
+    auto read = dc::tags::read_tags(f.session.files()[0].path);
+    ASSERT_TRUE(read.ok());
+    EXPECT_EQ(read.value().genre, "Downtempo");
+
+    ui::KeyEvent other;
+    other.character = 'k';
+    other.modifiers = ui::mod_control;
+    EXPECT_FALSE(f.view.handle_shortcut(other));
+    ui::KeyEvent up = ctrl_s;
+    up.type = ui::KeyType::up;
+    EXPECT_FALSE(f.view.handle_shortcut(up));
+}
+
+/// Remove takes the selected files off the list.
+TEST(MainView, Remove) {
+    Fixture f;
+    f.view.select_file(3);
+    f.view.remove_selected();
+    EXPECT_EQ(f.session.size(), 3u);
+    EXPECT_EQ(f.view.table().row_count(), 3u);
+    EXPECT_TRUE(f.view.selected_files().empty());
+}
+
+/// Tells if the environment variable LABEL_UPDATE_GOLDEN has the value 1.
+bool update_requested() {
+#if defined(_MSC_VER)
+    char* buffer = nullptr;
+    std::size_t size = 0;
+    if (_dupenv_s(&buffer, &size, "LABEL_UPDATE_GOLDEN") != 0 || buffer == nullptr) {
+        return false;
+    }
+    const bool on = std::string(buffer) == "1";
+    std::free(buffer);
+    return on;
+#else
+    const char* value = std::getenv("LABEL_UPDATE_GOLDEN");  // NOLINT(concurrency-mt-unsafe)
+    return value != nullptr && std::string(value) == "1";
+#endif
+}
+
+/// Renders the view and compares it with a golden image. The tolerances are the same as in dc_ui.
+void expect_golden(ui::Root& root, const std::string& name) {
+    root.layout(kSize);
+    ui::SoftwareSurface surface(kSize, 1.0f);
+    root.paint(surface.begin());
+    surface.end();
+    const ui::Image actual = surface.to_image();
+    const std::filesystem::path golden = std::filesystem::path(LABEL_GOLDEN_DIR) / (name + ".png");
+    if (update_requested()) {
+        ASSERT_TRUE(ui::write_png(actual, golden).ok());
+        GTEST_SKIP() << "Wrote " << golden.string();
+    }
+    auto expected = ui::read_png(golden);
+    ASSERT_TRUE(expected.ok()) << expected.error().message
+                               << ". Run the tests with LABEL_UPDATE_GOLDEN=1 to make the golden image.";
+    const ui::ImageDiff diff = ui::compare_images(actual, expected.value(), 48);
+    if (!diff.same_size || diff.over_fraction > 0.004) {
+        const std::filesystem::path out = std::filesystem::current_path() / "golden-failures";
+        std::filesystem::create_directories(out);
+        (void)ui::write_png(actual, out / (name + ".png"));
+        if (diff.same_size) {
+            (void)ui::write_png(ui::diff_image(actual, expected.value(), 48), out / ("diff_" + name + ".png"));
+        }
+        ADD_FAILURE() << name << ": " << diff.over << " pixels differ (" << diff.over_fraction * 100 << "%). Output in "
+                      << out.string();
+    }
+}
+
+/// The main view in dark mode with the first file selected matches its golden image.
+TEST(MainViewGolden, Dark) {
+    Fixture f;
+    f.view.select_file(0);
+    expect_golden(f.root, "main_dark");
+}
+
+/// The main view in light mode with all files selected matches its golden image.
+TEST(MainViewGolden, Light) {
+    Fixture f;
+    f.view.toggle_mode();
+    f.view.select_all();
+    f.root.set_focus(nullptr);
+    expect_golden(f.root, "main_light");
+}
+
+}  // namespace
