@@ -18,8 +18,14 @@ option(LABEL_BUILD_APP "Build the Label program (needs the dc_ui toolkit)" ON)
 option(DC_FETCH_DEPS "Download missing dependencies with FetchContent (for builds without vcpkg)" OFF)
 option(DC_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 
-# Core comes from the external/core submodule. Label uses only some of its libraries. Core builds no tests,
-# benchmarks or examples here, and no FFmpeg. EXCLUDE_FROM_ALL builds only the core targets that Label links.
+# Core comes from the external/core submodule. DC_LIBRARIES selects the core libraries that Label uses, so core
+# finds only their third-party libraries. Core builds no tests, benchmarks or examples here, and no FFmpeg.
+# EXCLUDE_FROM_ALL builds only the core targets that Label links.
+if(LABEL_BUILD_APP)
+  set(DC_LIBRARIES "tags;ui" CACHE STRING "" FORCE)
+else()
+  set(DC_LIBRARIES "tags" CACHE STRING "" FORCE)
+endif()
 set(DC_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(DC_BUILD_BENCHMARKS OFF CACHE BOOL "" FORCE)
 set(DC_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
