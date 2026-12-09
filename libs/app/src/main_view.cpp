@@ -148,6 +148,7 @@ void MainView::build() {
     auto table = std::make_unique<ui::Table>(model_->table_columns(), model_, ui::SelectionMode::multiple);
     table_ = table.get();
     table_->set_accessible_name("Files");
+    table_->set_grid_lines(ui::GridLines::both);
     table_->on_selection_change([this] {
         (void)apply_panel();
         load_panel();
