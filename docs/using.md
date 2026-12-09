@@ -20,9 +20,11 @@ deckcast-label ~/Music/Air "~/Music/Single.flac"
 
 ## Open files
 
-1. Select **File > Open folder** (Ctrl+O).
-2. Type the path of a folder or a file.
+1. Select **File > Open folder** (Ctrl+O) or **File > Open files** (Ctrl+Shift+O).
+2. Choose a folder, or one or more audio files, in the dialog of your system.
 3. Select **Open**.
+
+On Linux, Label uses the file dialog of the desktop portal. When the system has no portal, Label shows its own file dialog.
 
 Label adds the audio files in the folder and in its subfolders. A file that is already in the list is not added again. When a file cannot be read, a dialog shows the file and the cause.
 
@@ -76,6 +78,7 @@ When files have changes that are not saved, Label asks before it closes. Select 
 | Keys | Command |
 | --- | --- |
 | Ctrl+O | Open folder |
+| Ctrl+Shift+O | Open files |
 | Ctrl+S | Save the selected files |
 | Ctrl+Shift+S | Save all changed files |
 | Ctrl+Z, Ctrl+Y | Undo, redo |
@@ -89,5 +92,4 @@ When files have changes that are not saved, Label asks before it closes. Select 
 ## Limits of this version
 
 - The cover box shows if a cover is there, its type, format, size and bytes. It does not show the image yet, because `dc_ui` cannot draw images yet.
-- The Open folder dialog asks for a typed path, because `dc_ui` has no system file dialog yet.
 - Online lookups, actions, the filter, extended tags, cover editing and export come in later milestones. Read [roadmap.md](roadmap.md).

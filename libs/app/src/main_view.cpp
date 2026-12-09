@@ -87,6 +87,7 @@ void MainView::build() {
         {"File",
          {
              {"Open folder...", [this] { show_open_dialog(); }, "Ctrl+O"},
+             {"Open files...", [this] { show_open(false); }, "Ctrl+Shift+O"},
              {"Save", [this] { save(); }, "Ctrl+S"},
              {"Save all", [this] { save_all(); }, "Ctrl+Shift+S"},
              {"Revert to saved", [this] { revert(); }},
@@ -349,19 +350,30 @@ void MainView::remove_selected() {
 
 /// Asks for a folder or a file.
 void MainView::show_open_dialog() {
-    auto dialog = std::make_unique<ui::Dialog>("Open folder", 520.0f);
-    auto& body = dialog->set_body(std::make_unique<ui::Stack>(ui::Axis::vertical, 8.0f));
-    body.set_align(ui::Align::stretch);
-    body.emplace<ui::Label>("Type the path of a folder or a file. Label opens the subfolders too.",
-                            ui::TextRole::caption)
-        .set_wrap(true);
-    auto& path = body.emplace<ui::TextField>(last_folder_, "/home/me/Music");
-    path.set_accessible_name("Path");
-    ui::TextField* field = &path;
-    dialog->add_button("Cancel", {}, ui::DialogButton::cancel);
-    dialog->add_button("Open", [this, field] { open({dc::path_from_utf8(field->text())}); }, ui::DialogButton::accept);
-    ui::Dialog::show(root_.context(), std::move(dialog));
-    root_.set_focus(field, true);
+    show_open(true);
+}
+
+/// Shows the system dialog to choose a folder, or audio files, and opens the choice.
+void MainView::show_open(bool folder) {
+    ui::FileDialogOptions options;
+    options.mode = folder ? ui::FileDialogMode::folder : ui::FileDialogMode::open;
+    options.multiple = !folder;
+    options.title = folder ? "Open folder" : "Open files";
+    options.accept_label = "Open";
+    options.folder = dc::path_from_utf8(last_folder_);
+    if (!folder) {
+        options.filters = {{"Audio files",
+                            {"*.mp3", "*.flac", "*.ogg", "*.oga", "*.opus", "*.m4a", "*.mp4", "*.wav", "*.aif",
+                             "*.aiff", "*.wma", "*.ape", "*.wv", "*.mpc", "*.tta", "*.dsf", "*.dff", "*.mka"}},
+                           {"All files", {}}};
+    }
+    ui::show_file_dialog(root_.context(), std::move(options), [this](ui::FileDialogResult result) {
+        if (result.status == ui::FileDialogStatus::chosen && !result.paths.empty()) {
+            open(result.paths);
+        } else if (result.status == ui::FileDialogStatus::failed) {
+            show_message("The dialog did not open", result.message);
+        }
+    });
 }
 
 /// Shows a dialog for a format string with a live preview.
@@ -486,7 +498,9 @@ bool MainView::handle_shortcut(const ui::KeyEvent& e) {
     const bool ctrl = (e.modifiers & ui::mod_control) != 0;
     const bool shift = (e.modifiers & ui::mod_shift) != 0;
     const bool alt = (e.modifiers & ui::mod_alt) != 0;
-    if (ctrl && e.character == 'o') {
+    if (ctrl && shift && e.character == 'o') {
+        show_open(false);
+    } else if (ctrl && e.character == 'o') {
         show_open_dialog();
     } else if (ctrl && shift && e.character == 's') {
         save_all();

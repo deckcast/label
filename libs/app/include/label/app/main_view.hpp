@@ -82,8 +82,11 @@ public:
     /// Removes the selected files from the list. Changes that are not saved are lost.
     void remove_selected();
 
-    /// Shows the dialog that asks for a folder or a file to open.
+    /// Shows the system dialog that asks for a folder to open.
     void show_open_dialog();
+
+    /// Shows the system dialog that asks for a folder (true) or for audio files (false), and opens the choice.
+    void show_open(bool folder);
 
     /// Shows the Tag - File name dialog for the selected files.
     void show_tag_to_filename();
