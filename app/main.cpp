@@ -47,7 +47,7 @@ int main(int argc, char** argv) {
         if (quitting || session.dirty_count() == 0) {
             return true;
         }
-        auto dialog = std::make_unique<ui::Dialog>("Close Label", 460);
+        auto dialog = std::make_unique<ui::Dialog>("Close Label", 460.0f);
         dialog
             ->set_body(std::make_unique<ui::Label>(std::to_string(session.dirty_count()) +
                                                    " files have changes that are not saved."))

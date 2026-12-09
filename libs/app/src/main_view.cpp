@@ -117,11 +117,11 @@ void MainView::build() {
     });
 
     auto& toolbar = page.emplace<ui::Toolbar>();
-    auto& open = toolbar.emplace<ui::IconButton>(ui::Icon::open_folder, false, 32);
+    auto& open = toolbar.emplace<ui::IconButton>(ui::Icon::open_folder, false, 32.0f);
     open.set_tooltip("Open folder (Ctrl+O)");
     open.set_accessible_name("Open folder");
     open.on_click([this] { show_open_dialog(); });
-    auto& save_button = toolbar.emplace<ui::IconButton>(ui::Icon::save, false, 32);
+    auto& save_button = toolbar.emplace<ui::IconButton>(ui::Icon::save, false, 32.0f);
     save_button.set_tooltip("Save (Ctrl+S)");
     save_button.set_accessible_name("Save");
     save_button.on_click([this] { save(); });
@@ -186,7 +186,7 @@ std::unique_ptr<ui::Widget> MainView::build_panel() {
             }
         });
         field->text = &text;
-        auto& more = line.emplace<ui::IconButton>(ui::Icon::chevron_down, false, 24);
+        auto& more = line.emplace<ui::IconButton>(ui::Icon::chevron_down, false, 24.0f);
         more.set_accessible_name(pf.caption + " values");
         more.set_tooltip("Values");
         Field* f = field.get();
@@ -349,7 +349,7 @@ void MainView::remove_selected() {
 
 /// Asks for a folder or a file.
 void MainView::show_open_dialog() {
-    auto dialog = std::make_unique<ui::Dialog>("Open folder", 520);
+    auto dialog = std::make_unique<ui::Dialog>("Open folder", 520.0f);
     auto& body = dialog->set_body(std::make_unique<ui::Stack>(ui::Axis::vertical, 8.0f));
     body.set_align(ui::Align::stretch);
     body.emplace<ui::Label>("Type the path of a folder or a file. Label opens the subfolders too.",
@@ -368,7 +368,7 @@ void MainView::show_open_dialog() {
 void MainView::show_format_dialog(const std::string& title, const std::string& prompt, std::string initial,
                                   std::function<std::string(const std::string&)> preview,
                                   std::function<void(const std::string&)> action) {
-    auto dialog = std::make_unique<ui::Dialog>(title, 520);
+    auto dialog = std::make_unique<ui::Dialog>(title, 520.0f);
     auto& body = dialog->set_body(std::make_unique<ui::Stack>(ui::Axis::vertical, 8.0f));
     body.set_align(ui::Align::stretch);
     body.emplace<ui::Label>(prompt, ui::TextRole::caption).set_wrap(true);
@@ -625,7 +625,7 @@ void MainView::show_report(const std::string& title, const Report& report) {
 
 /// Shows a message dialog.
 void MainView::show_message(const std::string& title, const std::string& message) {
-    auto dialog = std::make_unique<ui::Dialog>(title, 460);
+    auto dialog = std::make_unique<ui::Dialog>(title, 460.0f);
     dialog->set_body(std::make_unique<ui::Label>(message)).set_wrap(true);
     dialog->add_button("OK", {}, ui::DialogButton::accept);
     ui::Dialog::show(root_.context(), std::move(dialog));
