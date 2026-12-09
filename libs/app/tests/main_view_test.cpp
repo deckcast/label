@@ -12,8 +12,14 @@
 
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <cstdlib>
+#include <fstream>
+#include <functional>
+#include <mutex>
 #include <string>
+#include <thread>
+#include <vector>
 
 namespace {
 
@@ -26,6 +32,30 @@ using label::testing::TempDir;
 /// The size of the view in the tests, in logical pixels.
 constexpr ui::Size kSize{1280, 800};
 
+/// Makes a 500 x 500 PNG file with a blue square on a yellow ground, and gives its bytes.
+std::vector<std::byte> make_cover_png(const TempDir& dir) {
+    ui::Image image;
+    image.width = 500;
+    image.height = 500;
+    image.pixels.resize(static_cast<std::size_t>(image.width) * static_cast<std::size_t>(image.height));
+    for (int y = 0; y < image.height; ++y) {
+        for (int x = 0; x < image.width; ++x) {
+            const bool inside = x >= 125 && x < 375 && y >= 125 && y < 375;
+            image.pixels[static_cast<std::size_t>(y) * static_cast<std::size_t>(image.width) +
+                         static_cast<std::size_t>(x)] = inside ? ui::Color::hex(0x2850C8) : ui::Color::hex(0xFAC828);
+        }
+    }
+    const auto file = dir.path() / "cover.png";
+    EXPECT_TRUE(ui::write_png(image, file).ok());
+    std::ifstream in(file, std::ios::binary);
+    std::vector<std::byte> bytes;
+    for (char c = 0; in.get(c);) {
+        bytes.push_back(static_cast<std::byte>(c));
+    }
+    std::filesystem::remove(file);
+    return bytes;
+}
+
 /// Makes four files of one album by two artists, one with a cover.
 void make_files(const TempDir& dir) {
     auto t = simple_tags("La Femme d'Argent", "Air", "Moon Safari");
@@ -35,12 +65,7 @@ void make_files(const TempDir& dir) {
     t.genre = "Electronic";
     dc::tags::Picture cover;
     cover.mime_type = "image/png";
-    const unsigned char png[] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, 0, 0, 13,
-                                 'I',  'H', 'D', 'R', 0,    0,    1,    0xf4, 0, 0, 1, 0xf4};
-    for (unsigned char b : png) {
-        cover.data.push_back(static_cast<std::byte>(b));
-    }
-    cover.data.resize(40 * 1024);
+    cover.data = make_cover_png(dir);
     t.pictures.push_back(cover);
     make_wav(dir.path() / "01 Air - La Femme d'Argent.wav", t);
     t.pictures.clear();
@@ -193,6 +218,93 @@ TEST(MainView, Library) {
     for (const auto& file : f.session.files()) {
         EXPECT_FALSE(file.in_library);
     }
+}
+
+/// The cover box shows the decoded cover of one file, and a placeholder for files without a cover or with
+/// different covers.
+TEST(MainView, Cover) {
+    Fixture f;
+    f.view.select_file(0);
+    ASSERT_NE(f.view.cover().image(), nullptr);
+    EXPECT_EQ(f.view.cover().image()->width, 500);
+    EXPECT_EQ(f.view.cover().accessible_name(), "Cover");
+    f.view.select_file(1);
+    EXPECT_EQ(f.view.cover().image(), nullptr);
+    EXPECT_EQ(f.view.cover().accessible_name(), "No cover");
+    f.view.select_all();
+    EXPECT_EQ(f.view.cover().image(), nullptr);
+    EXPECT_EQ(f.view.cover().accessible_name(), "Different covers");
+}
+
+/// With a UI poster, the cover decodes on the decode thread, and only the newest decode reaches the box.
+TEST(MainView, CoverOnDecodeThread) {
+    Fixture f;
+    std::mutex mutex;
+    std::vector<std::function<void()>> posted;
+    f.view.set_ui_poster([&](std::function<void()> task) {
+        const std::lock_guard lock(mutex);
+        posted.push_back(std::move(task));
+    });
+    const auto run_posted = [&](std::size_t count) {
+        for (int i = 0; i < 2000; ++i) {
+            {
+                const std::lock_guard lock(mutex);
+                if (posted.size() >= count) {
+                    break;
+                }
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        std::vector<std::function<void()>> tasks;
+        {
+            const std::lock_guard lock(mutex);
+            tasks.swap(posted);
+        }
+        ASSERT_EQ(tasks.size(), count);
+        for (auto& task : tasks) {
+            task();
+        }
+    };
+    f.view.select_file(0);
+    EXPECT_EQ(f.view.cover().image(), nullptr);
+    EXPECT_EQ(f.view.cover().accessible_name(), "Loading the cover");
+    run_posted(1);
+    ASSERT_NE(f.view.cover().image(), nullptr);
+
+    // A second selection before the first decode is shown: the old result is dropped.
+    f.view.select_file(1);
+    f.view.select_file(0);
+    f.view.select_file(1);
+    run_posted(1);
+    EXPECT_EQ(f.view.cover().image(), nullptr);
+    EXPECT_EQ(f.view.cover().accessible_name(), "No cover");
+}
+
+/// Add to library is off without a database or a selection. Export is off without a selection.
+TEST(MainView, LibraryMenuState) {
+    using label::app::MainView;
+    Fixture f;
+    const auto enabled = [&](std::size_t item) {
+        return f.view.menu_bar().menus()[MainView::kLibraryMenu].items[item].enabled;
+    };
+    EXPECT_EQ(f.view.menu_bar().menus()[MainView::kLibraryMenu].items[MainView::kAddToLibraryItem].text,
+              "Add to library");
+    EXPECT_EQ(f.view.menu_bar().menus()[MainView::kLibraryMenu].items[MainView::kExportCsvItem].text,
+              "Export Mp3tag CSV...");
+    f.view.update_menu(MainView::kLibraryMenu);
+    EXPECT_FALSE(enabled(MainView::kAddToLibraryItem));
+    EXPECT_FALSE(enabled(MainView::kExportCsvItem));
+    f.view.select_file(0);
+    f.view.update_menu(MainView::kLibraryMenu);
+    EXPECT_FALSE(enabled(MainView::kAddToLibraryItem));
+    EXPECT_TRUE(enabled(MainView::kExportCsvItem));
+    dc::db::Config config;
+    config.file = f.dir.path() / "deckcast.sqlite";
+    auto link = LibraryLink::open(config, "");
+    ASSERT_TRUE(link.ok()) << link.error().message;
+    f.view.connect_library(std::move(link).value());
+    f.view.update_menu(MainView::kLibraryMenu);
+    EXPECT_TRUE(enabled(MainView::kAddToLibraryItem));
 }
 
 /// The database dialog opens, and Add to library without a database changes nothing.

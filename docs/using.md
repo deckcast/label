@@ -45,6 +45,8 @@ When the selected files have different values in a field, the field shows `< kee
 
 Track and Disc number take "3" or "3/12". Year, Track, Disc number and BPM must be numbers. When a value is not valid, a dialog tells you, and the files do not change.
 
+The cover box shows the front cover of the selected files (JPEG or PNG), or the first picture when a file has no front cover. Next to it are the type, format, size and bytes of the picture. When the selected files have different covers, the box shows "Different covers".
+
 ## Undo
 
 **Edit > Undo** (Ctrl+Z) undoes the last step. **Edit > Redo** (Ctrl+Y) does it again. A step is one edit of the tag panel, one conversion or one revert. Undo after a save gives the old values back as changes that are not saved. Save again to write them. Undo after a rename renames the files back on disk.
@@ -118,5 +120,4 @@ When files have changes that are not saved, Label asks before it closes. Select 
 
 ## Limits of this version
 
-- The cover box shows if a cover is there, its type, format, size and bytes. It does not show the image yet, because `dc_ui` cannot draw images yet.
 - Online lookups, actions, the filter, extended tags, cover editing and export come in later milestones. Read [roadmap.md](roadmap.md).

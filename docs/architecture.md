@@ -13,8 +13,9 @@
 1. `label_model` does not use `dc_ui`. Put all logic that does not draw in `label_model`, and test it there.
 2. `label_app` builds its widgets on a `dc::ui::Root`. Tests use the root without a native window.
 3. Functions return `dc::Result<T>` or a `label::Report` for failures that can occur in normal use. They do not throw.
-4. The same code rules as core apply: C++20, the `.clang-format` file, a `///` summary above each function, tests for each function, and a benchmark for new hot-path code. Read [contributing.md in core](https://github.com/deckcast/core/blob/main/docs/contributing.md).
-5. A feature that more than one product needs goes into core, not into Label.
+4. Slow work does not run on the UI thread. The cover box decodes covers on a decode thread (`MainView::set_ui_poster` with `dc::ui::App::post`), and shows only the newest result. Without a poster, as in the tests, the decode runs at once.
+5. The same code rules as core apply: C++20, the `.clang-format` file, a `///` summary above each function, tests for each function, and a benchmark for new hot-path code. Read [contributing.md in core](https://github.com/deckcast/core/blob/main/docs/contributing.md).
+6. A feature that more than one product needs goes into core, not into Label.
 
 ## Source layout
 

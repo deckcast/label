@@ -9,6 +9,7 @@
 #include <deckcast/ui/window.hpp>
 
 #include <cstdio>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -39,6 +40,9 @@ int main(int argc, char** argv) {
         window.close();
     };
     view.on_quit(quit);
+    // Covers decode on a background thread, and the result comes back to the UI thread.
+    ui::App& ui_app = *app;
+    view.set_ui_poster([&ui_app](std::function<void()> task) { ui_app.post(std::move(task)); });
 
     window.set_on_key([&](const ui::KeyEvent& e) { (void)view.handle_shortcut(e); });
 

@@ -10,8 +10,10 @@
 #include <label/model/library_link.hpp>
 #include <label/model/session.hpp>
 
+#include <deckcast/base/thread_pool.hpp>
 #include <deckcast/ui/ui.hpp>
 
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -122,6 +124,24 @@ public:
     /// open files with the same path.
     void show_csv_dialog(bool export_files);
 
+    /// Sets the function that runs a task on the UI thread, for example dc::ui::App::post. With it, the cover box
+    /// decodes covers on a background thread. Without it, the cover decodes at once, as in the tests.
+    void set_ui_poster(std::function<void(std::function<void()>)> post);
+
+    /// Turns the commands of a menu on or off from the state of the view. The menu bar calls it before a menu opens.
+    void update_menu(std::size_t menu);
+
+    /// Gives the menu bar.
+    [[nodiscard]] dc::ui::MenuBar& menu_bar() const noexcept { return *menu_bar_; }
+
+    /// Gives the cover box.
+    [[nodiscard]] dc::ui::ImageView& cover() const noexcept { return *cover_; }
+
+    /// The index of the Library menu, and of its commands that can be off.
+    static constexpr std::size_t kLibraryMenu = 3;
+    static constexpr std::size_t kAddToLibraryItem = 2;  ///< Library, Add to library.
+    static constexpr std::size_t kExportCsvItem = 4;     ///< Library, Export Mp3tag CSV.
+
     /// Sets the function that quits the program (File, Exit and Ctrl+Q).
     void on_quit(std::function<void()> fn) { on_quit_ = std::move(fn); }
 
@@ -139,7 +159,6 @@ public:
 
 private:
     struct Field;
-    class CoverArea;
 
     /// Builds the widget tree.
     void build();
@@ -152,6 +171,9 @@ private:
 
     /// Fills the tag panel from the selected files.
     void load_panel();
+
+    /// Shows a picture in the cover box, or the placeholder text when there is no picture.
+    void show_cover(const dc::tags::Picture* picture, std::string placeholder);
 
     /// Updates the status bar.
     void update_status();
@@ -172,7 +194,8 @@ private:
     std::shared_ptr<FileTableModel> model_;
     dc::ui::Table* table_{nullptr};
     dc::ui::StatusBar* status_{nullptr};
-    CoverArea* cover_{nullptr};
+    dc::ui::ImageView* cover_{nullptr};
+    dc::ui::MenuBar* menu_bar_{nullptr};
     dc::ui::Label* cover_text_{nullptr};
     std::vector<std::unique_ptr<Field>> fields_;
     std::vector<std::size_t> panel_files_;
@@ -181,6 +204,10 @@ private:
     std::string last_folder_;
     std::function<void()> on_quit_;
     std::unique_ptr<LibraryLink> library_;
+    std::function<void(std::function<void()>)> post_;
+    std::uint64_t cover_generation_{0};
+    std::shared_ptr<int> alive_{std::make_shared<int>(0)};
+    std::unique_ptr<dc::ThreadPool> decoder_;  // Last: its destructor waits for the decode thread.
 };
 
 }  // namespace label::app
