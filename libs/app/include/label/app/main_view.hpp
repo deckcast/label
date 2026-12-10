@@ -10,6 +10,7 @@
 #include <label/model/library_link.hpp>
 #include <label/model/session.hpp>
 
+#include <deckcast/base/about.hpp>
 #include <deckcast/base/thread_pool.hpp>
 #include <deckcast/ui/ui.hpp>
 
@@ -141,6 +142,16 @@ public:
     /// Gives the cover box.
     [[nodiscard]] dc::ui::ImageView& cover() const noexcept { return *cover_; }
 
+    /// Sets the data of the About box (Help, About DeckCast Label). The program gives the data that dc_add_about makes.
+    void set_about(dc::AboutInfo about) { about_ = std::move(about); }
+
+    /// Shows the About box (Help, About DeckCast Label): the version, the source code URL, the licence text and the
+    /// third-party components with their notices.
+    void show_about();
+
+    /// The index of the Help menu.
+    static constexpr std::size_t kHelpMenu = 5;
+
     /// The index of the Library menu, and of its commands that can be off.
     static constexpr std::size_t kLibraryMenu = 3;
     static constexpr std::size_t kAddToLibraryItem = 2;  ///< Library, Add to library.
@@ -199,6 +210,7 @@ private:
     dc::ui::Table* table_{nullptr};
     dc::ui::StatusBar* status_{nullptr};
     dc::ui::ImageView* cover_{nullptr};
+    dc::AboutInfo about_;
     dc::ui::MenuBar* menu_bar_{nullptr};
     dc::ui::Label* cover_text_{nullptr};
     std::vector<std::unique_ptr<Field>> fields_;

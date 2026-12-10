@@ -8,15 +8,26 @@ Run `deckcast-label`. To open folders or files at the start, give them on the co
 deckcast-label ~/Music/Air "~/Music/Single.flac"
 ```
 
+Options:
+
+| Option | Function |
+| --- | --- |
+| `--version` | Writes the version, the source code URL, the licence and the third-party components, and stops |
+| `--licenses` | Writes the full licence text and the notice of each third-party component, and stops |
+
 ## The window
 
 | Part | Contents |
 | --- | --- |
-| Menu bar | File, Edit, Convert and View |
+| Menu bar | File, Edit, Convert, Library, View and Help |
 | Toolbar | Open folder, Save, Undo, Redo, Tag - File name and File name - Tag |
 | Tag panel (left) | The fields of the selected files, and the cover |
 | File list (right) | One row for each file. Click a column header to sort. Drag the right edge of a header to change the width |
 | Status bar | The number of files, the number of selected files, and the number of files that are not saved |
+
+## About
+
+Select **Help > About DeckCast Label** to show the About box. The About box shows the version, the source code URL, the full licence text and the third-party components with their versions, licences and notices. **Copy all notices** puts all the texts on the clipboard.
 
 ## Open files
 

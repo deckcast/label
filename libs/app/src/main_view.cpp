@@ -104,6 +104,10 @@ void MainView::build() {
          {
              {"Dark or light mode", [this] { toggle_mode(); }, "Ctrl+Shift+D"},
          }},
+        {"Help",
+         {
+             {"About DeckCast Label", [this] { show_about(); }},
+         }},
     });
 
     // Files and folders dropped anywhere in the window open. A picture dropped on the cover box is the new cover.
@@ -821,6 +825,15 @@ void MainView::update_menu(std::size_t menu) {
         (void)menu_bar_->set_item_enabled(kLibraryMenu, kAddToLibraryItem, library_ != nullptr && selected);
         (void)menu_bar_->set_item_enabled(kLibraryMenu, kExportCsvItem, selected);
     }
+}
+
+/// Shows the About box with the data of set_about. Without data, it shows the name of the program only.
+void MainView::show_about() {
+    dc::AboutInfo info = about_;
+    if (info.product.empty()) {
+        info.product = "DeckCast Label";
+    }
+    ui::show_about(root_.context(), std::move(info));
 }
 
 /// Makes a picture file the front cover of the selected files, as one undo step. Accepts JPEG and PNG files only.
