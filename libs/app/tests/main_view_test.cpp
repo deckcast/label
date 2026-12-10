@@ -413,6 +413,25 @@ TEST(MainViewGolden, Light) {
     expect_golden(f.root, "main_light");
 }
 
+/// Help, About DeckCast Label shows the About box with the data of set_about.
+TEST(MainView, HelpAbout) {
+    Fixture f;
+    const auto& help = f.view.menu_bar().menus()[label::app::MainView::kHelpMenu];
+    EXPECT_EQ(help.title, "Help");
+    ASSERT_EQ(help.items.size(), 1u);
+    EXPECT_EQ(help.items[0].text, "About DeckCast Label");
+    dc::AboutInfo info;
+    info.product = "DeckCast Label";
+    info.version = "0.1.0";
+    info.repository = "https://github.com/deckcast/label";
+    info.license = "GPL-3.0-or-later";
+    info.components.push_back({"taglib", "2.0.2", "LGPL-2.1-only OR MPL-1.1", "", "library", {}});
+    f.view.set_about(info);
+    const std::size_t before = f.root.popup_count();
+    help.items[0].action();
+    EXPECT_EQ(f.root.popup_count(), before + 1);
+}
+
 /// The database dialog that Label shows when it starts matches its golden image.
 TEST(MainViewGolden, DatabaseDialog) {
     Fixture f;
