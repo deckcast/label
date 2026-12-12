@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The DeckCast authors
 
+#include <label/model/types.hpp>
+
 #include <label/model/fields.hpp>
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
+
+using dc::usize;
 
 namespace {
 
@@ -17,7 +21,7 @@ TEST(Fields, StandardList) {
     ASSERT_GE(fields.size(), 10u);
     EXPECT_EQ(fields[0], "TITLE");
     EXPECT_EQ(fields[1], "ARTIST");
-    for (std::size_t i = 0; i < fields.size(); ++i) {
+    for (usize i = 0; i < fields.size(); ++i) {
         EXPECT_EQ(std::count(fields.begin(), fields.end(), fields[i]), 1) << fields[i];
         EXPECT_TRUE(label::is_standard_field(fields[i]));
     }

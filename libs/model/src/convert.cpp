@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The DeckCast authors
 
+#include <label/model/types.hpp>
+
 #include <label/model/convert.hpp>
 
 #include <label/model/fields.hpp>
@@ -19,10 +21,10 @@ bool is_forbidden(char c) noexcept {
 }
 
 /// Gives the last n components of a path with "/" separators.
-std::string_view last_components(std::string_view path, std::size_t n) {
-    std::size_t start = path.size();
-    for (std::size_t found = 0; found < n; ++found) {
-        const std::size_t slash = start == 0 ? std::string_view::npos : path.rfind('/', start - 1);
+std::string_view last_components(std::string_view path, usize n) {
+    usize start = path.size();
+    for (usize found = 0; found < n; ++found) {
+        const usize slash = start == 0 ? std::string_view::npos : path.rfind('/', start - 1);
         if (slash == std::string_view::npos) {
             return path;
         }
@@ -51,10 +53,10 @@ dc::Result<FileNamePattern> FileNamePattern::compile(std::string_view pattern) {
     FileNamePattern p;
     p.text_ = std::string(pattern);
     bool has_field = false;
-    std::size_t pos = 0;
+    usize pos = 0;
     while (pos < pattern.size()) {
         if (pattern[pos] == '%') {
-            const std::size_t end = pattern.find('%', pos + 1);
+            const usize end = pattern.find('%', pos + 1);
             if (end == std::string_view::npos) {
                 return dc::fail(dc::ErrorCode::parse,
                                 "A % is not closed at character " + std::to_string(pos + 1) + ".");
@@ -77,7 +79,7 @@ dc::Result<FileNamePattern> FileNamePattern::compile(std::string_view pattern) {
                 const char c = pattern[pos++];
                 literal += c == '\\' ? '/' : c;
             }
-            p.components_ += static_cast<std::size_t>(std::count(literal.begin(), literal.end(), '/'));
+            p.components_ += static_cast<usize>(std::count(literal.begin(), literal.end(), '/'));
             p.parts_.push_back({false, std::move(literal)});
         }
     }
@@ -94,8 +96,8 @@ dc::Result<std::vector<std::pair<std::string, std::string>>> FileNamePattern::ma
     const std::string_view text = last_components(normalized, components_);
 
     std::vector<std::pair<std::string, std::string>> values;
-    std::size_t pos = 0;
-    for (std::size_t i = 0; i < parts_.size(); ++i) {
+    usize pos = 0;
+    for (usize i = 0; i < parts_.size(); ++i) {
         const Part& part = parts_[i];
         if (!part.field) {
             if (text.substr(pos, part.text.size()) != part.text) {
@@ -104,7 +106,7 @@ dc::Result<std::vector<std::pair<std::string, std::string>>> FileNamePattern::ma
             pos += part.text.size();
             continue;
         }
-        std::size_t end = text.size();
+        usize end = text.size();
         if (i + 1 < parts_.size()) {
             end = text.find(parts_[i + 1].text, pos);
             if (end == std::string_view::npos) {

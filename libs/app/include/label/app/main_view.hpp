@@ -13,6 +13,7 @@
 #include <deckcast/base/about.hpp>
 #include <deckcast/base/thread_pool.hpp>
 #include <deckcast/ui/ui.hpp>
+#include <label/model/types.hpp>
 
 #include <cstdint>
 #include <filesystem>
@@ -33,7 +34,7 @@ inline constexpr std::string_view default_name_pattern = "%artist% - %title%";
 struct PanelField {
     std::string caption;   ///< The text above the field, for example "Album artist".
     std::string field;     ///< The field name, for example "ALBUMARTIST".
-    float width{430};      ///< The width in logical pixels at 100%.
+    f32 width{430};        ///< The width in logical pixels at 100%.
     bool row_start{true};  ///< True when the field starts a new row. False puts it on the row of the field before.
 };
 
@@ -56,10 +57,10 @@ public:
     void open(const std::vector<std::filesystem::path>& paths);
 
     /// Gives the indices of the selected files, in file order.
-    [[nodiscard]] std::vector<std::size_t> selected_files() const;
+    [[nodiscard]] std::vector<usize> selected_files() const;
 
     /// Selects one file by its index, or nothing with RowList::no_row.
-    void select_file(std::size_t file);
+    void select_file(usize file);
 
     /// Selects all files.
     void select_all();
@@ -130,7 +131,7 @@ public:
     void set_ui_poster(std::function<void(std::function<void()>)> post);
 
     /// Turns the commands of a menu on or off from the state of the view. The menu bar calls it before a menu opens.
-    void update_menu(std::size_t menu);
+    void update_menu(usize menu);
 
     /// Gives the menu bar.
     [[nodiscard]] dc::ui::MenuBar& menu_bar() const noexcept { return *menu_bar_; }
@@ -150,12 +151,12 @@ public:
     void show_about();
 
     /// The index of the Help menu.
-    static constexpr std::size_t kHelpMenu = 5;
+    static constexpr usize kHelpMenu = 5;
 
     /// The index of the Library menu, and of its commands that can be off.
-    static constexpr std::size_t kLibraryMenu = 3;
-    static constexpr std::size_t kAddToLibraryItem = 2;  ///< Library, Add to library.
-    static constexpr std::size_t kExportCsvItem = 4;     ///< Library, Export Mp3tag CSV.
+    static constexpr usize kLibraryMenu = 3;
+    static constexpr usize kAddToLibraryItem = 2;  ///< Library, Add to library.
+    static constexpr usize kExportCsvItem = 4;     ///< Library, Export Mp3tag CSV.
 
     /// Sets the function that quits the program (File, Exit and Ctrl+Q).
     void on_quit(std::function<void()> fn) { on_quit_ = std::move(fn); }
@@ -214,14 +215,14 @@ private:
     dc::ui::MenuBar* menu_bar_{nullptr};
     dc::ui::Label* cover_text_{nullptr};
     std::vector<std::unique_ptr<Field>> fields_;
-    std::vector<std::size_t> panel_files_;
+    std::vector<usize> panel_files_;
     std::string name_format_{default_name_format};
     std::string name_pattern_{default_name_pattern};
     std::string last_folder_;
     std::function<void()> on_quit_;
     std::unique_ptr<LibraryLink> library_;
     std::function<void(std::function<void()>)> post_;
-    std::uint64_t cover_generation_{0};
+    u64 cover_generation_{0};
     std::shared_ptr<int> alive_{std::make_shared<int>(0)};
     std::unique_ptr<dc::ThreadPool> decoder_;  // Last: its destructor waits for the decode thread.
 };

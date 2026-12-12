@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The DeckCast authors
 
+#include <label/model/types.hpp>
+
 #include "text.hpp"
 
 namespace label {
@@ -55,7 +57,7 @@ bool equals_ignore_case(std::string_view a, std::string_view b) noexcept {
     if (a.size() != b.size()) {
         return false;
     }
-    for (std::size_t i = 0; i < a.size(); ++i) {
+    for (usize i = 0; i < a.size(); ++i) {
         if (upper_ascii(a[i]) != upper_ascii(b[i])) {
             return false;
         }
@@ -64,18 +66,18 @@ bool equals_ignore_case(std::string_view a, std::string_view b) noexcept {
 }
 
 /// Parses [sign] digits [. digits] without the locale.
-std::optional<double> parse_decimal(std::string_view text) noexcept {
+std::optional<f64> parse_decimal(std::string_view text) noexcept {
     if (text.empty()) {
         return std::nullopt;
     }
-    std::size_t i = 0;
+    usize i = 0;
     bool negative = false;
     if (text[0] == '+' || text[0] == '-') {
         negative = text[0] == '-';
         ++i;
     }
-    double value = 0.0;
-    double scale = 1.0;
+    f64 value = 0.0;
+    f64 scale = 1.0;
     bool digits = false;
     bool point = false;
     for (; i < text.size(); ++i) {
@@ -101,10 +103,10 @@ std::optional<double> parse_decimal(std::string_view text) noexcept {
 }
 
 /// Decodes one UTF-8 code point.
-char32_t next_code_point(std::string_view text, std::size_t& offset) noexcept {
-    const auto byte = [&](std::size_t i) { return static_cast<unsigned char>(text[i]); };
+char32_t next_code_point(std::string_view text, usize& offset) noexcept {
+    const auto byte = [&](usize i) { return static_cast<unsigned char>(text[i]); };
     const unsigned char lead = byte(offset);
-    std::size_t length = 0;
+    usize length = 0;
     char32_t cp = 0;
     if (lead < 0x80) {
         ++offset;
@@ -127,7 +129,7 @@ char32_t next_code_point(std::string_view text, std::size_t& offset) noexcept {
         ++offset;
         return U'�';
     }
-    for (std::size_t i = 1; i < length; ++i) {
+    for (usize i = 1; i < length; ++i) {
         const unsigned char b = byte(offset + i);
         if ((b & 0xC0) != 0x80) {
             ++offset;
@@ -159,9 +161,9 @@ void append_utf8(std::string& out, char32_t cp) {
 }
 
 /// Counts the code points.
-std::size_t code_point_count(std::string_view text) noexcept {
-    std::size_t count = 0;
-    for (std::size_t i = 0; i < text.size();) {
+usize code_point_count(std::string_view text) noexcept {
+    usize count = 0;
+    for (usize i = 0; i < text.size();) {
         (void)next_code_point(text, i);
         ++count;
     }
@@ -169,9 +171,9 @@ std::size_t code_point_count(std::string_view text) noexcept {
 }
 
 /// Finds the byte offset of a code point index.
-std::size_t byte_offset_of(std::string_view text, std::size_t code_points) noexcept {
-    std::size_t i = 0;
-    for (std::size_t n = 0; n < code_points && i < text.size(); ++n) {
+usize byte_offset_of(std::string_view text, usize code_points) noexcept {
+    usize i = 0;
+    for (usize n = 0; n < code_points && i < text.size(); ++n) {
         (void)next_code_point(text, i);
     }
     return i;
@@ -255,7 +257,7 @@ char32_t lower_code_point(char32_t cp) noexcept {
 std::string to_upper(std::string_view text) {
     std::string out;
     out.reserve(text.size());
-    for (std::size_t i = 0; i < text.size();) {
+    for (usize i = 0; i < text.size();) {
         append_utf8(out, upper_code_point(next_code_point(text, i)));
     }
     return out;
@@ -265,7 +267,7 @@ std::string to_upper(std::string_view text) {
 std::string to_lower(std::string_view text) {
     std::string out;
     out.reserve(text.size());
-    for (std::size_t i = 0; i < text.size();) {
+    for (usize i = 0; i < text.size();) {
         append_utf8(out, lower_code_point(next_code_point(text, i)));
     }
     return out;
@@ -276,7 +278,7 @@ std::string to_title_case(std::string_view text) {
     std::string out;
     out.reserve(text.size());
     bool start = true;
-    for (std::size_t i = 0; i < text.size();) {
+    for (usize i = 0; i < text.size();) {
         const char32_t cp = next_code_point(text, i);
         append_utf8(out, start ? upper_code_point(cp) : lower_code_point(cp));
         start = is_word_break(cp);

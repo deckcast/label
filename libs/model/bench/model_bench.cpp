@@ -11,6 +11,7 @@
 
 #include <deckcast/formats/pcm.hpp>
 #include <deckcast/formats/wav.hpp>
+#include <label/model/types.hpp>
 
 #include <benchmark/benchmark.h>
 
@@ -18,6 +19,10 @@
 #include <string>
 #include <system_error>
 #include <vector>
+
+using dc::f64;
+using dc::s64;
+using dc::usize;
 
 namespace {
 
@@ -27,7 +32,7 @@ namespace fs = std::filesystem;
 class Library {
 public:
     /// Makes the folder with a number of short files with typical tags.
-    explicit Library(std::size_t count) : dir_(fs::temp_directory_path() / ("label_bench_" + std::to_string(count))) {
+    explicit Library(usize count) : dir_(fs::temp_directory_path() / ("label_bench_" + std::to_string(count))) {
         std::error_code ec;
         fs::remove_all(dir_, ec);
         fs::create_directories(dir_);
@@ -35,7 +40,7 @@ public:
         audio.sample_rate = 44100;
         audio.channels = 2;
         audio.samples.assign(64, 0.0f);
-        for (std::size_t i = 0; i < count; ++i) {
+        for (usize i = 0; i < count; ++i) {
             const fs::path file = dir_ / ("track " + std::to_string(i) + ".wav");
             (void)dc::formats::write_wav(file, audio, dc::formats::SampleFormat::int16);
             dc::tags::TrackTags tags;
@@ -44,7 +49,7 @@ public:
             tags.album = "Album " + std::to_string(i / 12);
             tags.genre = "Techno";
             tags.track_number = static_cast<int>(i % 12) + 1;
-            tags.bpm = 120.0 + static_cast<double>(i % 10);
+            tags.bpm = 120.0 + static_cast<f64>(i % 10);
             (void)dc::tags::write_tags(file, tags);
         }
     }
@@ -76,8 +81,7 @@ void BM_ScanFolder(benchmark::State& state) {
     const auto& lib = library();
     for (auto _ : state) {
         label::Session session;
-        auto report =
-            session.add({lib.dir()}, {.recursive = true, .threads = static_cast<std::size_t>(state.range(0))});
+        auto report = session.add({lib.dir()}, {.recursive = true, .threads = static_cast<usize>(state.range(0))});
         benchmark::DoNotOptimize(report);
     }
     state.SetItemsProcessed(state.iterations() * 500);
@@ -88,8 +92,8 @@ BENCHMARK(BM_ScanFolder)->Arg(1)->Arg(0)->Unit(benchmark::kMillisecond);
 void BM_MergeSelection(benchmark::State& state) {
     label::Session session;
     (void)session.add({library().dir()});
-    std::vector<std::size_t> all(session.size());
-    for (std::size_t i = 0; i < all.size(); ++i) {
+    std::vector<usize> all(session.size());
+    for (usize i = 0; i < all.size(); ++i) {
         all[i] = i;
     }
     for (auto _ : state) {
@@ -98,7 +102,7 @@ void BM_MergeSelection(benchmark::State& state) {
             benchmark::DoNotOptimize(merged);
         }
     }
-    state.SetItemsProcessed(state.iterations() * static_cast<std::int64_t>(all.size()));
+    state.SetItemsProcessed(state.iterations() * static_cast<s64>(all.size()));
 }
 BENCHMARK(BM_MergeSelection)->Unit(benchmark::kMicrosecond);
 
@@ -106,15 +110,15 @@ BENCHMARK(BM_MergeSelection)->Unit(benchmark::kMicrosecond);
 void BM_EditAndUndo(benchmark::State& state) {
     label::Session session;
     (void)session.add({library().dir()});
-    std::vector<std::size_t> all(session.size());
-    for (std::size_t i = 0; i < all.size(); ++i) {
+    std::vector<usize> all(session.size());
+    for (usize i = 0; i < all.size(); ++i) {
         all[i] = i;
     }
     for (auto _ : state) {
         (void)session.set_field(all, "COMMENT", "benchmark");
         (void)session.undo();
     }
-    state.SetItemsProcessed(state.iterations() * static_cast<std::int64_t>(all.size()));
+    state.SetItemsProcessed(state.iterations() * static_cast<s64>(all.size()));
 }
 BENCHMARK(BM_EditAndUndo)->Unit(benchmark::kMicrosecond);
 

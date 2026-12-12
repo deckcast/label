@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The DeckCast authors
 
+#include <label/model/types.hpp>
+
 #include <label/model/picture.hpp>
 
 #include <cstdint>
@@ -10,36 +12,36 @@ namespace label {
 namespace {
 
 /// Gives the byte at an offset as a number.
-std::uint32_t at(std::span<const std::byte> d, std::size_t i) noexcept {
-    return std::to_integer<std::uint32_t>(d[i]);
+u32 at(std::span<const std::byte> d, usize i) noexcept {
+    return std::to_integer<u32>(d[i]);
 }
 
 /// Reads a big-endian 16-bit number.
-std::uint32_t be16(std::span<const std::byte> d, std::size_t i) noexcept {
+u32 be16(std::span<const std::byte> d, usize i) noexcept {
     return (at(d, i) << 8) | at(d, i + 1);
 }
 
 /// Reads a big-endian 32-bit number.
-std::uint32_t be32(std::span<const std::byte> d, std::size_t i) noexcept {
+u32 be32(std::span<const std::byte> d, usize i) noexcept {
     return (be16(d, i) << 16) | be16(d, i + 2);
 }
 
 /// Reads a little-endian 16-bit number.
-std::uint32_t le16(std::span<const std::byte> d, std::size_t i) noexcept {
+u32 le16(std::span<const std::byte> d, usize i) noexcept {
     return at(d, i) | (at(d, i + 1) << 8);
 }
 
 /// Reads a little-endian 32-bit number.
-std::uint32_t le32(std::span<const std::byte> d, std::size_t i) noexcept {
+u32 le32(std::span<const std::byte> d, usize i) noexcept {
     return le16(d, i) | (le16(d, i + 2) << 16);
 }
 
 /// Tells if the data starts with the bytes of a text at an offset.
-bool starts(std::span<const std::byte> d, std::size_t offset, const char* magic, std::size_t n) noexcept {
+bool starts(std::span<const std::byte> d, usize offset, const char* magic, usize n) noexcept {
     if (d.size() < offset + n) {
         return false;
     }
-    for (std::size_t i = 0; i < n; ++i) {
+    for (usize i = 0; i < n; ++i) {
         if (at(d, offset + i) != static_cast<unsigned char>(magic[i])) {
             return false;
         }
@@ -50,13 +52,13 @@ bool starts(std::span<const std::byte> d, std::size_t offset, const char* magic,
 /// Finds the size in the start-of-frame segment of a JPEG file.
 PictureInfo inspect_jpeg(std::span<const std::byte> d) noexcept {
     PictureInfo info{"JPEG", 0, 0};
-    std::size_t i = 2;
+    usize i = 2;
     while (i + 4 <= d.size()) {
         if (at(d, i) != 0xFF) {
             ++i;
             continue;
         }
-        const std::uint32_t marker = at(d, i + 1);
+        const u32 marker = at(d, i + 1);
         if (marker == 0xFF) {
             ++i;
             continue;
@@ -65,7 +67,7 @@ PictureInfo inspect_jpeg(std::span<const std::byte> d) noexcept {
             i += 2;
             continue;
         }
-        const std::uint32_t length = be16(d, i + 2);
+        const u32 length = be16(d, i + 2);
         const bool sof = marker >= 0xC0 && marker <= 0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC;
         if (sof && i + 9 <= d.size()) {
             info.height = static_cast<int>(be16(d, i + 5));
@@ -123,7 +125,7 @@ std::optional<PictureInfo> inspect_picture(std::span<const std::byte> d) noexcep
             info.width = static_cast<int>(le16(d, 26) & 0x3FFF);
             info.height = static_cast<int>(le16(d, 28) & 0x3FFF);
         } else if (starts(d, 12, "VP8L", 4) && d.size() >= 25) {
-            const std::uint32_t bits = le32(d, 21);
+            const u32 bits = le32(d, 21);
             info.width = static_cast<int>((bits & 0x3FFF) + 1);
             info.height = static_cast<int>(((bits >> 14) & 0x3FFF) + 1);
         }
@@ -139,7 +141,7 @@ std::string describe_picture(std::span<const std::byte> data) {
     if (info && info->width > 0 && info->height > 0) {
         out += ", " + std::to_string(info->width) + " x " + std::to_string(info->height);
     }
-    const std::size_t kb = (data.size() + 512) / 1024;
+    const usize kb = (data.size() + 512) / 1024;
     out += ", " + (kb >= 1024 ? std::to_string(kb / 1024) + " MB" : std::to_string(kb) + " KB");
     return out;
 }

@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The DeckCast authors
 
+#include <label/model/types.hpp>
+
 #include "text.hpp"
 
 #include <gtest/gtest.h>
+
+using dc::usize;
 
 namespace {
 
@@ -48,7 +52,7 @@ TEST(Text, CodePoints) {
     EXPECT_EQ(label::code_point_count("aé♫"), 3u);
     EXPECT_EQ(label::byte_offset_of("aé♫", 2), 3u);
     EXPECT_EQ(label::byte_offset_of("aé♫", 9), 6u);
-    std::size_t offset = 0;
+    usize offset = 0;
     EXPECT_EQ(label::next_code_point("\xff", offset), U'�');
     EXPECT_EQ(offset, 1u);
 }

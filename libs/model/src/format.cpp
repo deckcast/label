@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The DeckCast authors
 
+#include <label/model/types.hpp>
+
 #include <label/model/format.hpp>
 
 #include <label/model/fields.hpp>
@@ -15,7 +17,7 @@
 namespace label {
 
 /// The functions of the format strings.
-enum class Function : std::uint8_t {
+enum class Function : u8 {
     upper,
     lower,
     caps,
@@ -35,7 +37,7 @@ enum class Function : std::uint8_t {
 
 /// One part of a compiled template: literal text, a field, or a function call with arguments.
 struct Template::Node {
-    enum class Kind : std::uint8_t { text, field, call };
+    enum class Kind : u8 { text, field, call };
     Kind kind{Kind::text};
     std::string text;                     ///< The literal text, or the canonical field name.
     Function function{Function::upper};   ///< The function of a call.
@@ -49,8 +51,8 @@ using Node = Template::Node;
 struct FunctionInfo {
     std::string_view name;
     Function function;
-    std::size_t min_args;
-    std::size_t max_args;
+    usize min_args;
+    usize max_args;
 };
 
 constexpr std::array<FunctionInfo, 15> kFunctions = {{
@@ -88,7 +90,7 @@ public:
 
 private:
     /// Records the first error at a position.
-    void fail_at(std::size_t pos, std::string_view what) {
+    void fail_at(usize pos, std::string_view what) {
         if (error_.empty()) {
             error_ = std::string(what) + " at character " + std::to_string(pos + 1) + ".";
         }
@@ -123,7 +125,7 @@ private:
             } else if (c == '$') {
                 parse_call(nodes);
             } else {
-                const std::size_t start = pos_;
+                const usize start = pos_;
                 while (pos_ < text_.size()) {
                     const char d = text_[pos_];
                     if (d == '\'' || d == '%' || d == '$' || (in_argument && (d == ',' || d == ')'))) {
@@ -139,7 +141,7 @@ private:
 
     /// Parses quoted literal text. '' is one quote.
     void parse_quoted(std::vector<Node>& nodes) {
-        const std::size_t start = pos_++;
+        const usize start = pos_++;
         if (pos_ < text_.size() && text_[pos_] == '\'') {
             ++pos_;
             add_text(nodes, "'");
@@ -164,8 +166,8 @@ private:
 
     /// Parses %name%.
     void parse_field(std::vector<Node>& nodes) {
-        const std::size_t start = pos_++;
-        const std::size_t end = text_.find('%', pos_);
+        const usize start = pos_++;
+        const usize end = text_.find('%', pos_);
         if (end == std::string_view::npos) {
             fail_at(start, "A % is not closed");
             return;
@@ -184,8 +186,8 @@ private:
 
     /// Parses $name(arg,...).
     void parse_call(std::vector<Node>& nodes) {
-        const std::size_t start = pos_++;
-        const std::size_t name_start = pos_;
+        const usize start = pos_++;
+        const usize name_start = pos_;
         while (pos_ < text_.size() &&
                ((text_[pos_] >= 'a' && text_[pos_] <= 'z') || (text_[pos_] >= 'A' && text_[pos_] <= 'Z') ||
                 (text_[pos_] >= '0' && text_[pos_] <= '9') || text_[pos_] == '_')) {
@@ -227,7 +229,7 @@ private:
     }
 
     std::string_view text_;
-    std::size_t pos_{0};
+    usize pos_{0};
     std::string error_;
 };
 
@@ -245,16 +247,16 @@ long long leading_number(std::string_view text) {
 }
 
 /// Reads a count argument, at least 0.
-std::size_t count_of(std::string_view text) {
+usize count_of(std::string_view text) {
     const long long n = leading_number(text);
-    return n < 0 ? 0 : static_cast<std::size_t>(n);
+    return n < 0 ? 0 : static_cast<usize>(n);
 }
 
 /// Evaluates a sequence of nodes into out.
 void evaluate_into(const std::vector<Node>& nodes, const FieldSource& source, std::string& out);
 
 /// Evaluates one argument to a new text.
-std::string arg_text(const Node& node, std::size_t index, const FieldSource& source) {
+std::string arg_text(const Node& node, usize index, const FieldSource& source) {
     std::string out;
     if (index < node.args.size()) {
         evaluate_into(node.args[index], source, out);
@@ -264,7 +266,7 @@ std::string arg_text(const Node& node, std::size_t index, const FieldSource& sou
 
 /// Evaluates a function call into out.
 void call_into(const Node& node, const FieldSource& source, std::string& out) {
-    const auto arg = [&](std::size_t i) { return arg_text(node, i, source); };
+    const auto arg = [&](usize i) { return arg_text(node, i, source); };
     switch (node.function) {
         case Function::upper: out += to_upper(arg(0)); return;
         case Function::lower: out += to_lower(arg(0)); return;
@@ -278,8 +280,8 @@ void call_into(const Node& node, const FieldSource& source, std::string& out) {
         }
         case Function::right: {
             const std::string x = arg(0);
-            const std::size_t total = code_point_count(x);
-            const std::size_t n = std::min(total, count_of(arg(1)));
+            const usize total = code_point_count(x);
+            const usize n = std::min(total, count_of(arg(1)));
             out.append(x, byte_offset_of(x, total - n));
             return;
         }
@@ -291,7 +293,7 @@ void call_into(const Node& node, const FieldSource& source, std::string& out) {
             }
             const long long value = leading_number(t);
             std::string digits = std::to_string(value < 0 ? -value : value);
-            const std::size_t width = count_of(arg(1));
+            const usize width = count_of(arg(1));
             if (value < 0) {
                 out += '-';
             }
@@ -303,15 +305,15 @@ void call_into(const Node& node, const FieldSource& source, std::string& out) {
         }
         case Function::replace: {
             std::string x = arg(0);
-            for (std::size_t i = 1; i + 1 < node.args.size(); i += 2) {
+            for (usize i = 1; i + 1 < node.args.size(); i += 2) {
                 const std::string from = arg(i);
                 const std::string to = arg(i + 1);
                 if (from.empty()) {
                     continue;
                 }
                 std::string replaced;
-                std::size_t at = 0;
-                for (std::size_t hit = x.find(from); hit != std::string::npos; hit = x.find(from, at)) {
+                usize at = 0;
+                for (usize hit = x.find(from); hit != std::string::npos; hit = x.find(from, at)) {
                     replaced.append(x, at, hit - at);
                     replaced += to;
                     at = hit + from.size();
@@ -333,13 +335,13 @@ void call_into(const Node& node, const FieldSource& source, std::string& out) {
         case Function::sub: out += std::to_string(leading_number(arg(0)) - leading_number(arg(1))); return;
         case Function::pad: {
             const std::string x = arg(0);
-            const std::size_t width = count_of(arg(1));
+            const usize width = count_of(arg(1));
             std::string fill = node.args.size() > 2 ? arg(2) : std::string(" ");
             if (fill.empty()) {
                 fill = " ";
             }
-            const std::size_t fill_end = byte_offset_of(fill, 1);
-            for (std::size_t n = code_point_count(x); n < width; ++n) {
+            const usize fill_end = byte_offset_of(fill, 1);
+            for (usize n = code_point_count(x); n < width; ++n) {
                 out.append(fill, 0, fill_end);
             }
             out += x;

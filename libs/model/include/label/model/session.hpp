@@ -15,6 +15,7 @@
 
 #include <deckcast/base/result.hpp>
 #include <deckcast/tags/tags.hpp>
+#include <label/model/types.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -67,7 +68,7 @@ struct FileError {
 
 /// The result of an operation on many files. The operation continues after a file fails.
 struct Report {
-    std::size_t done{0};            ///< The number of files that changed.
+    usize done{0};                  ///< The number of files that changed.
     std::vector<FileError> errors;  ///< The files that failed.
 
     /// Tells if no file failed.
@@ -76,8 +77,8 @@ struct Report {
 
 /// What add() does.
 struct ScanOptions {
-    bool recursive{true};    ///< Reads the subfolders of a folder too.
-    std::size_t threads{0};  ///< The number of reader threads. 0 uses the number of hardware threads.
+    bool recursive{true};  ///< Reads the subfolders of a folder too.
+    usize threads{0};      ///< The number of reader threads. 0 uses the number of hardware threads.
 };
 
 /// The value of one field over several files, for the tag panel.
@@ -106,7 +107,7 @@ public:
 
     /// Removes the files at the indices from the session. This clears the undo history. Changes to these
     /// files that are not saved are lost.
-    void remove(const std::vector<std::size_t>& indices);
+    void remove(const std::vector<usize>& indices);
 
     /// Removes all files and clears the undo history.
     void clear();
@@ -125,7 +126,7 @@ public:
     /// Adds the files at the indices to the shared library, or reads their tags again. The library reads the tags
     /// from disk: changes that are not saved go into the library when save() writes them. Fails for all files
     /// when there is no library.
-    Report add_to_library(const std::vector<std::size_t>& indices);
+    Report add_to_library(const std::vector<usize>& indices);
 
     /// Reads an Mp3tag CSV export and puts its values into the files with the same path, as one undo step. Only
     /// values that are not empty are used, so a column that the export does not have changes nothing. Gives the
@@ -134,46 +135,46 @@ public:
 
     /// Writes the files at the indices, with their changes that are not saved, as an Mp3tag CSV file in the
     /// columns of dc::exchange::mp3tag_export_template().
-    Report export_mp3tag_csv(const std::vector<std::size_t>& indices, const std::filesystem::path& csv) const;
+    Report export_mp3tag_csv(const std::vector<usize>& indices, const std::filesystem::path& csv) const;
 
     /// Gives the number of files.
-    [[nodiscard]] std::size_t size() const noexcept { return files_.size(); }
+    [[nodiscard]] usize size() const noexcept { return files_.size(); }
 
     /// Gives the number of files with changes that are not saved.
-    [[nodiscard]] std::size_t dirty_count() const;
+    [[nodiscard]] usize dirty_count() const;
 
     /// Gives the value of a field over the files at the indices.
-    [[nodiscard]] MergedField merged(const std::vector<std::size_t>& indices, std::string_view field) const;
+    [[nodiscard]] MergedField merged(const std::vector<usize>& indices, std::string_view field) const;
 
     /// Sets a field in the files at the indices. An empty value removes the field. This is one undo step.
     /// Fails with no change when the value is not valid for the field (for example "x" for TRACK).
-    dc::Result<void> set_field(const std::vector<std::size_t>& indices, std::string_view field, std::string_view value);
+    dc::Result<void> set_field(const std::vector<usize>& indices, std::string_view field, std::string_view value);
 
     /// Sets several fields in the files at the indices, as one undo step. A field with no value stays as it is.
-    dc::Result<void> set_fields(const std::vector<std::size_t>& indices,
+    dc::Result<void> set_fields(const std::vector<usize>& indices,
                                 const std::vector<std::pair<std::string, std::optional<std::string>>>& fields);
 
     /// Replaces the front cover of the files at the indices, or removes it when the picture is empty. This is
     /// one undo step.
-    void set_front_cover(const std::vector<std::size_t>& indices, std::optional<dc::tags::Picture> picture);
+    void set_front_cover(const std::vector<usize>& indices, std::optional<dc::tags::Picture> picture);
 
     /// Sets the fields of each file from its path with a pattern, as one undo step. Files that do not match
     /// the pattern stay as they are and are reported.
-    Report filename_to_tags(const std::vector<std::size_t>& indices, const FileNamePattern& pattern);
+    Report filename_to_tags(const std::vector<usize>& indices, const FileNamePattern& pattern);
 
     /// Gives the new file name (with the extension) that rename_from_tags() gives a file.
-    [[nodiscard]] std::string file_name_from_tags(std::size_t index, const Template& name) const;
+    [[nodiscard]] std::string file_name_from_tags(usize index, const Template& name) const;
 
     /// Renames the files at the indices on disk with a format string, as one undo step. The extension stays.
     /// A file is not renamed when the new name is the same, when another file has the name, or when two
     /// selected files get the same name.
-    Report rename_from_tags(const std::vector<std::size_t>& indices, const Template& name);
+    Report rename_from_tags(const std::vector<usize>& indices, const Template& name);
 
     /// Gives the files at the indices their tags from the disk again, as one undo step.
-    void revert(const std::vector<std::size_t>& indices);
+    void revert(const std::vector<usize>& indices);
 
     /// Writes the changed tags of the files at the indices to disk. Files with no changes are skipped.
-    Report save(const std::vector<std::size_t>& indices);
+    Report save(const std::vector<usize>& indices);
 
     /// Writes the changed tags of all files to disk.
     Report save_all();
@@ -200,12 +201,12 @@ private:
     Report apply(const Step& step, bool undo);
 
     /// Sets FileEntry::in_library of the files from the index on.
-    void mark_library(std::size_t from);
+    void mark_library(usize from);
 
     std::vector<FileEntry> files_;
     LibraryLink* library_{nullptr};
     std::vector<Step> history_;
-    std::size_t applied_{0};
+    usize applied_{0};
 };
 
 }  // namespace label

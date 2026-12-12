@@ -10,6 +10,7 @@
 #include <deckcast/base/path.hpp>
 #include <deckcast/base/thread_pool.hpp>
 #include <deckcast/db/profile.hpp>
+#include <label/model/types.hpp>
 
 #include <algorithm>
 #include <cstdint>
@@ -113,7 +114,7 @@ void MainView::build() {
     // Files and folders dropped anywhere in the window open. A picture dropped on the cover box is the new cover.
     page.on_drop_files([this](ui::Context&, const std::vector<std::filesystem::path>& files) { open(files); });
 
-    menu_bar_->on_before_open([this](std::size_t menu) { update_menu(menu); });
+    menu_bar_->on_before_open([this](usize menu) { update_menu(menu); });
 
     auto& toolbar = page.emplace<ui::Toolbar>();
     auto& open = toolbar.emplace<ui::IconButton>(ui::Icon::open_folder, false, 32.0f);
@@ -146,7 +147,7 @@ void MainView::build() {
         load_panel();
         update_status();
     });
-    table_->on_sort([this](std::size_t, bool) { load_panel(); });
+    table_->on_sort([this](usize, bool) { load_panel(); });
     split.set_second(std::move(table));
 
     status_ = &page.emplace<ui::StatusBar>();
@@ -229,9 +230,9 @@ void MainView::open(const std::vector<std::filesystem::path>& paths) {
 }
 
 /// Gives the selected files.
-std::vector<std::size_t> MainView::selected_files() const {
-    std::vector<std::size_t> files;
-    for (std::size_t row : table_->selected_rows()) {
+std::vector<usize> MainView::selected_files() const {
+    std::vector<usize> files;
+    for (usize row : table_->selected_rows()) {
         files.push_back(model_->file_of_row(row));
     }
     std::sort(files.begin(), files.end());
@@ -239,8 +240,8 @@ std::vector<std::size_t> MainView::selected_files() const {
 }
 
 /// Selects one file.
-void MainView::select_file(std::size_t file) {
-    const auto row = file == ui::RowList::no_row ? std::optional<std::size_t>{} : model_->row_of_file(file);
+void MainView::select_file(usize file) {
+    const auto row = file == ui::RowList::no_row ? std::optional<usize>{} : model_->row_of_file(file);
     table_->select(root_.context(), row ? *row : ui::RowList::no_row);
 }
 
@@ -562,7 +563,7 @@ void MainView::set_panel_text(std::string_view field, std::string text) {
 
 /// Shows the files again after the session changed.
 void MainView::refresh() {
-    const std::size_t before = table_->row_count();
+    const usize before = table_->row_count();
     model_->set_dirty_color(root_.context().theme().colors.accent);
     model_->refresh();
     if (table_->row_count() != before) {
@@ -588,7 +589,7 @@ void MainView::load_panel() {
     int state = 0;
     std::string text;
     const dc::tags::Picture* first = nullptr;
-    for (std::size_t i : panel_files_) {
+    for (usize i : panel_files_) {
         const auto& tags = session_.files()[i].tags;
         const dc::tags::Picture* pic = tags.find_picture(dc::tags::PictureType::front_cover);
         if (pic == nullptr && !tags.pictures.empty()) {
@@ -615,13 +616,13 @@ void MainView::load_panel() {
 
 /// Updates the status bar.
 void MainView::update_status() {
-    const std::size_t total = session_.size();
-    const std::size_t selected = table_->selected_rows().size();
+    const usize total = session_.size();
+    const usize selected = table_->selected_rows().size();
     std::string left = std::to_string(total) + (total == 1 ? " file" : " files");
     if (selected > 0) {
         left += ", " + std::to_string(selected) + " selected";
     }
-    const std::size_t dirty = session_.dirty_count();
+    const usize dirty = session_.dirty_count();
     status_->set_left(left);
     std::string right = dirty == 0 ? std::string("All saved") : std::to_string(dirty) + " not saved";
     right += library_ != nullptr ? " | Database: " + library_->name() : " | No database";
@@ -634,8 +635,8 @@ void MainView::show_report(const std::string& title, const Report& report) {
         return;
     }
     std::string text;
-    constexpr std::size_t kShown = 8;
-    for (std::size_t i = 0; i < report.errors.size() && i < kShown; ++i) {
+    constexpr usize kShown = 8;
+    for (usize i = 0; i < report.errors.size() && i < kShown; ++i) {
         const auto& e = report.errors[i];
         text += dc::path_to_utf8(e.path.filename()) + ": " + e.error.message + "\n";
     }
@@ -778,7 +779,7 @@ void MainView::set_ui_poster(std::function<void(std::function<void()>)> post) {
 /// Shows a picture in the cover box, or the placeholder text when there is no picture. Without a UI poster, the
 /// decode runs now. With one, it runs on the decode thread, and only the newest decode goes to the box.
 void MainView::show_cover(const dc::tags::Picture* picture, std::string placeholder) {
-    const std::uint64_t generation = ++cover_generation_;
+    const u64 generation = ++cover_generation_;
     cover_->clear_image();
     cover_->set_placeholder(ui::Icon::disc, picture != nullptr ? "Loading the cover" : std::move(placeholder));
     cover_->set_accessible_name("");
@@ -819,7 +820,7 @@ void MainView::show_cover(const dc::tags::Picture* picture, std::string placehol
 }
 
 /// Turns the commands of a menu on or off just before the menu opens.
-void MainView::update_menu(std::size_t menu) {
+void MainView::update_menu(usize menu) {
     if (menu == kLibraryMenu) {
         const bool selected = !table_->selected_rows().empty();
         (void)menu_bar_->set_item_enabled(kLibraryMenu, kAddToLibraryItem, library_ != nullptr && selected);

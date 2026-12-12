@@ -5,6 +5,7 @@
 
 #include <deckcast/base/path.hpp>
 #include <deckcast/db/profile.hpp>
+#include <label/model/types.hpp>
 
 #include <chrono>
 #include <system_error>
@@ -33,7 +34,7 @@ std::string describe(const dc::db::Config& config) {
 }
 
 /// Reads the size and the time of a file in the form of the library: bytes, and seconds of the file clock.
-dc::Result<std::pair<std::int64_t, std::int64_t>> size_and_time(const fs::path& file) {
+dc::Result<std::pair<s64, s64>> size_and_time(const fs::path& file) {
     std::error_code ec;
     const auto size = fs::file_size(file, ec);
     if (ec) {
@@ -44,7 +45,7 @@ dc::Result<std::pair<std::int64_t, std::int64_t>> size_and_time(const fs::path& 
         return dc::fail(dc::ErrorCode::io, "Cannot read the time of the file: " + dc::path_to_utf8(file));
     }
     const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(time.time_since_epoch()).count();
-    return std::pair{static_cast<std::int64_t>(size), static_cast<std::int64_t>(seconds)};
+    return std::pair{static_cast<s64>(size), static_cast<s64>(seconds)};
 }
 
 }  // namespace
