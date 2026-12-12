@@ -10,6 +10,7 @@
 #include <deckcast/base/path.hpp>
 #include <deckcast/base/thread_pool.hpp>
 #include <deckcast/exchange/mp3tag.hpp>
+#include <label/model/types.hpp>
 
 #include <algorithm>
 #include <fstream>
@@ -28,12 +29,12 @@ namespace fs = std::filesystem;
 /// One undo step: the tags of some files before and after, and the paths before and after.
 struct Session::Step {
     struct Change {
-        std::size_t index{0};
+        usize index{0};
         dc::tags::TrackTags before;
         dc::tags::TrackTags after;
     };
     struct Rename {
-        std::size_t index{0};
+        usize index{0};
         fs::path from;
         fs::path to;
     };
@@ -44,7 +45,7 @@ struct Session::Step {
 namespace {
 
 /// The largest number of values that merged() lists.
-constexpr std::size_t kMaxMergedValues = 50;
+constexpr usize kMaxMergedValues = 50;
 
 /// Gives a key for a path that finds duplicates: the absolute, normal form.
 std::string path_key(const fs::path& path) {
@@ -57,11 +58,11 @@ std::string path_key(const fs::path& path) {
 }
 
 /// Formats a length in milliseconds as "m:ss", or "h:mm:ss" from one hour.
-std::string format_length(std::int64_t ms) {
-    const std::int64_t total = (ms + 500) / 1000;
-    const std::int64_t h = total / 3600;
-    const std::int64_t m = (total / 60) % 60;
-    const std::int64_t s = total % 60;
+std::string format_length(s64 ms) {
+    const s64 total = (ms + 500) / 1000;
+    const s64 h = total / 3600;
+    const s64 m = (total / 60) % 60;
+    const s64 s = total % 60;
     std::string out;
     if (h > 0) {
         out = std::to_string(h) + ":" + (m < 10 ? "0" : "") + std::to_string(m);
@@ -84,15 +85,15 @@ std::string stem_path(const fs::path& path) {
 }
 
 /// Tells if a number is an index of the list.
-bool valid(std::size_t index, std::size_t size) noexcept {
+bool valid(usize index, usize size) noexcept {
     return index < size;
 }
 
 /// Gives the indices sorted, without duplicates and without indices past the end.
-std::vector<std::size_t> clean(std::vector<std::size_t> indices, std::size_t size) {
+std::vector<usize> clean(std::vector<usize> indices, usize size) {
     std::sort(indices.begin(), indices.end());
     indices.erase(std::unique(indices.begin(), indices.end()), indices.end());
-    std::erase_if(indices, [&](std::size_t i) { return !valid(i, size); });
+    std::erase_if(indices, [&](usize i) { return !valid(i, size); });
     return indices;
 }
 
@@ -224,11 +225,11 @@ Report Session::add(const std::vector<fs::path>& paths, const ScanOptions& optio
     std::vector<std::optional<dc::Error>> failures(found.size());
     {
         dc::ThreadPool pool(
-            std::min<std::size_t>(options.threads == 0 ? std::thread::hardware_concurrency() : options.threads,
-                                  std::max<std::size_t>(found.size(), 1)));
+            std::min<usize>(options.threads == 0 ? std::thread::hardware_concurrency() : options.threads,
+                            std::max<usize>(found.size(), 1)));
         std::vector<std::future<void>> jobs;
         jobs.reserve(found.size());
-        for (std::size_t i = 0; i < found.size(); ++i) {
+        for (usize i = 0; i < found.size(); ++i) {
             jobs.push_back(pool.submit([&, i] {
                 const fs::path& file = found[i].path;
                 auto read = dc::tags::read_file(file);
@@ -252,8 +253,8 @@ Report Session::add(const std::vector<fs::path>& paths, const ScanOptions& optio
             job.get();
         }
     }
-    const std::size_t first_new = files_.size();
-    for (std::size_t i = 0; i < found.size(); ++i) {
+    const usize first_new = files_.size();
+    for (usize i = 0; i < found.size(); ++i) {
         if (results[i]) {
             files_.push_back(std::move(*results[i]));
             ++report.done;
@@ -266,10 +267,10 @@ Report Session::add(const std::vector<fs::path>& paths, const ScanOptions& optio
 }
 
 /// Removes files from the session.
-void Session::remove(const std::vector<std::size_t>& indices) {
+void Session::remove(const std::vector<usize>& indices) {
     const auto sorted = clean(indices, files_.size());
     for (auto it = sorted.rbegin(); it != sorted.rend(); ++it) {
-        files_.erase(files_.begin() + static_cast<std::ptrdiff_t>(*it));
+        files_.erase(files_.begin() + static_cast<ssize>(*it));
     }
     history_.clear();
     applied_ = 0;
@@ -283,17 +284,17 @@ void Session::clear() {
 }
 
 /// Counts the changed files.
-std::size_t Session::dirty_count() const {
-    return static_cast<std::size_t>(
+usize Session::dirty_count() const {
+    return static_cast<usize>(
         std::count_if(files_.begin(), files_.end(), [](const FileEntry& f) { return f.dirty(); }));
 }
 
 /// Merges the values of a field over files.
-MergedField Session::merged(const std::vector<std::size_t>& indices, std::string_view field) const {
+MergedField Session::merged(const std::vector<usize>& indices, std::string_view field) const {
     MergedField merged;
     bool first = true;
     std::set<std::string> seen;
-    for (std::size_t i : indices) {
+    for (usize i : indices) {
         if (!valid(i, files_.size())) {
             continue;
         }
@@ -315,16 +316,15 @@ MergedField Session::merged(const std::vector<std::size_t>& indices, std::string
 }
 
 /// Sets one field in several files.
-dc::Result<void> Session::set_field(const std::vector<std::size_t>& indices, std::string_view field,
-                                    std::string_view value) {
+dc::Result<void> Session::set_field(const std::vector<usize>& indices, std::string_view field, std::string_view value) {
     return set_fields(indices, {{std::string(field), std::string(value)}});
 }
 
 /// Sets several fields in several files, as one step.
-dc::Result<void> Session::set_fields(const std::vector<std::size_t>& indices,
+dc::Result<void> Session::set_fields(const std::vector<usize>& indices,
                                      const std::vector<std::pair<std::string, std::optional<std::string>>>& fields) {
     Step step;
-    for (std::size_t i : clean(indices, files_.size())) {
+    for (usize i : clean(indices, files_.size())) {
         dc::tags::TrackTags after = files_[i].tags;
         for (const auto& [name, value] : fields) {
             if (!value) {
@@ -347,9 +347,9 @@ dc::Result<void> Session::set_fields(const std::vector<std::size_t>& indices,
 }
 
 /// Replaces or removes the front cover.
-void Session::set_front_cover(const std::vector<std::size_t>& indices, std::optional<dc::tags::Picture> picture) {
+void Session::set_front_cover(const std::vector<usize>& indices, std::optional<dc::tags::Picture> picture) {
     Step step;
-    for (std::size_t i : clean(indices, files_.size())) {
+    for (usize i : clean(indices, files_.size())) {
         dc::tags::TrackTags after = files_[i].tags;
         auto& pics = after.pictures;
         const auto front = std::find_if(pics.begin(), pics.end(), [](const dc::tags::Picture& p) {
@@ -376,10 +376,10 @@ void Session::set_front_cover(const std::vector<std::size_t>& indices, std::opti
 }
 
 /// Reads tags from the file names.
-Report Session::filename_to_tags(const std::vector<std::size_t>& indices, const FileNamePattern& pattern) {
+Report Session::filename_to_tags(const std::vector<usize>& indices, const FileNamePattern& pattern) {
     Report report;
     Step step;
-    for (std::size_t i : clean(indices, files_.size())) {
+    for (usize i : clean(indices, files_.size())) {
         auto values = pattern.match(stem_path(files_[i].path));
         if (!values.ok()) {
             report.errors.push_back({files_[i].path, values.error()});
@@ -411,7 +411,7 @@ Report Session::filename_to_tags(const std::vector<std::size_t>& indices, const 
 }
 
 /// Gives the new file name for a file.
-std::string Session::file_name_from_tags(std::size_t index, const Template& name) const {
+std::string Session::file_name_from_tags(usize index, const Template& name) const {
     if (!valid(index, files_.size())) {
         return {};
     }
@@ -421,11 +421,11 @@ std::string Session::file_name_from_tags(std::size_t index, const Template& name
 }
 
 /// Renames files from their tags.
-Report Session::rename_from_tags(const std::vector<std::size_t>& indices, const Template& name) {
+Report Session::rename_from_tags(const std::vector<usize>& indices, const Template& name) {
     Report report;
     Step step;
     std::set<std::string> taken;
-    for (std::size_t i : clean(indices, files_.size())) {
+    for (usize i : clean(indices, files_.size())) {
         const FileEntry& file = files_[i];
         const fs::path target = file.path.parent_path() / dc::path_from_utf8(file_name_from_tags(i, name));
         if (target == file.path) {
@@ -458,9 +458,9 @@ Report Session::rename_from_tags(const std::vector<std::size_t>& indices, const 
 }
 
 /// Gives files their tags from the disk again.
-void Session::revert(const std::vector<std::size_t>& indices) {
+void Session::revert(const std::vector<usize>& indices) {
     Step step;
-    for (std::size_t i : clean(indices, files_.size())) {
+    for (usize i : clean(indices, files_.size())) {
         if (files_[i].dirty()) {
             step.changes.push_back({i, files_[i].tags, files_[i].original.tags});
         }
@@ -472,13 +472,13 @@ void Session::revert(const std::vector<std::size_t>& indices) {
 }
 
 /// Writes changed tags to disk.
-Report Session::save(const std::vector<std::size_t>& indices) {
+Report Session::save(const std::vector<usize>& indices) {
     Report report;
     dc::tags::WriteOptions options;
     // TrackTags::extra holds all other text tags of the file, so a field that the user removed must go.
     options.remove_other_tags = true;
     options.write_pictures = true;
-    for (std::size_t i : clean(indices, files_.size())) {
+    for (usize i : clean(indices, files_.size())) {
         FileEntry& file = files_[i];
         if (!file.dirty()) {
             continue;
@@ -509,8 +509,8 @@ Report Session::save(const std::vector<std::size_t>& indices) {
 
 /// Writes all changed tags to disk.
 Report Session::save_all() {
-    std::vector<std::size_t> all(files_.size());
-    for (std::size_t i = 0; i < all.size(); ++i) {
+    std::vector<usize> all(files_.size());
+    for (usize i = 0; i < all.size(); ++i) {
         all[i] = i;
     }
     return save(all);
@@ -588,8 +588,8 @@ void Session::set_library(LibraryLink* link) {
 }
 
 /// Asks the library which files are tracks.
-void Session::mark_library(std::size_t from) {
-    for (std::size_t i = from; i < files_.size(); ++i) {
+void Session::mark_library(usize from) {
+    for (usize i = from; i < files_.size(); ++i) {
         files_[i].in_library = false;
         if (library_ != nullptr) {
             auto id = library_->track_of(files_[i].path);
@@ -599,17 +599,17 @@ void Session::mark_library(std::size_t from) {
 }
 
 /// Adds files to the library.
-Report Session::add_to_library(const std::vector<std::size_t>& indices) {
+Report Session::add_to_library(const std::vector<usize>& indices) {
     const auto files = clean(indices, files_.size());
     if (library_ == nullptr) {
         Report report;
-        for (std::size_t i : files) {
+        for (usize i : files) {
             report.errors.push_back({files_[i].path, dc::fail(dc::ErrorCode::unsupported, "No library is open.")});
         }
         return report;
     }
     Report report;
-    for (std::size_t i : files) {
+    for (usize i : files) {
         auto added = library_->add(files_[i].path);
         if (!added) {
             report.errors.push_back({files_[i].path, added.error()});
@@ -635,8 +635,8 @@ Report Session::import_mp3tag_csv(const fs::path& csv) {
         report.errors.push_back({csv, rows.error()});
         return report;
     }
-    std::map<std::string, std::size_t> by_path;
-    for (std::size_t i = 0; i < files_.size(); ++i) {
+    std::map<std::string, usize> by_path;
+    for (usize i = 0; i < files_.size(); ++i) {
         by_path[path_key(files_[i].path)] = i;
     }
     Step step;
@@ -647,7 +647,7 @@ Report Session::import_mp3tag_csv(const fs::path& csv) {
                 {row.path, dc::fail(dc::ErrorCode::not_found, "The file of this row is not open in Label.")});
             continue;
         }
-        const std::size_t i = it->second;
+        const usize i = it->second;
         dc::tags::TrackTags after = files_[i].tags;
         const auto text = [](std::string& field, const std::string& value) {
             if (!value.empty()) {
@@ -693,10 +693,10 @@ Report Session::import_mp3tag_csv(const fs::path& csv) {
 }
 
 /// Writes files as an Mp3tag CSV export.
-Report Session::export_mp3tag_csv(const std::vector<std::size_t>& indices, const fs::path& csv) const {
+Report Session::export_mp3tag_csv(const std::vector<usize>& indices, const fs::path& csv) const {
     Report report;
     std::vector<dc::library::Track> tracks;
-    for (std::size_t i : clean(indices, files_.size())) {
+    for (usize i : clean(indices, files_.size())) {
         const FileEntry& f = files_[i];
         tracks.push_back(to_track(f.path, dc::tags::FileTags{f.tags, f.original.properties}));
     }

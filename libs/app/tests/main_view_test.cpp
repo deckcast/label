@@ -5,6 +5,8 @@
 // golden images after an intended change, run the tests with LABEL_UPDATE_GOLDEN=1 and check the new PNG files in
 // tests/golden before you commit them.
 
+#include <label/model/types.hpp>
+
 #include <label/app/main_view.hpp>
 #include <label/model/library_link.hpp>
 
@@ -22,6 +24,8 @@
 #include <thread>
 #include <vector>
 
+using dc::usize;
+
 namespace {
 
 namespace ui = dc::ui;
@@ -38,12 +42,12 @@ std::vector<std::byte> make_cover_png(const TempDir& dir) {
     ui::Image image;
     image.width = 500;
     image.height = 500;
-    image.pixels.resize(static_cast<std::size_t>(image.width) * static_cast<std::size_t>(image.height));
+    image.pixels.resize(static_cast<usize>(image.width) * static_cast<usize>(image.height));
     for (int y = 0; y < image.height; ++y) {
         for (int x = 0; x < image.width; ++x) {
             const bool inside = x >= 125 && x < 375 && y >= 125 && y < 375;
-            image.pixels[static_cast<std::size_t>(y) * static_cast<std::size_t>(image.width) +
-                         static_cast<std::size_t>(x)] = inside ? ui::Color::hex(0x2850C8) : ui::Color::hex(0xFAC828);
+            image.pixels[static_cast<usize>(y) * static_cast<usize>(image.width) + static_cast<usize>(x)] =
+                inside ? ui::Color::hex(0x2850C8) : ui::Color::hex(0xFAC828);
         }
     }
     const auto file = dir.path() / "cover.png";
@@ -116,7 +120,7 @@ TEST(MainView, Open) {
 TEST(MainView, SelectOne) {
     Fixture f;
     f.view.select_file(1);
-    EXPECT_EQ(f.view.selected_files(), (std::vector<std::size_t>{1}));
+    EXPECT_EQ(f.view.selected_files(), (std::vector<usize>{1}));
     EXPECT_EQ(f.view.panel_text("TITLE"), "Sexy Boy");
     EXPECT_EQ(f.view.panel_text("TRACK"), "2/4");
     EXPECT_EQ(f.view.panel_text("YEAR"), "1998");
@@ -206,7 +210,7 @@ TEST(MainView, Library) {
     const auto selected = f.view.selected_files();
     ASSERT_EQ(selected.size(), 1u);
     EXPECT_TRUE(f.view.handle_shortcut(ctrl_l));
-    std::size_t in_library = 0;
+    usize in_library = 0;
     for (const auto& file : f.session.files()) {
         in_library += file.in_library ? 1 : 0;
     }
@@ -277,7 +281,7 @@ TEST(MainView, CoverOnDecodeThread) {
         const std::lock_guard lock(mutex);
         posted.push_back(std::move(task));
     });
-    const auto run_posted = [&](std::size_t count) {
+    const auto run_posted = [&](usize count) {
         for (int i = 0; i < 2000; ++i) {
             {
                 const std::lock_guard lock(mutex);
@@ -316,7 +320,7 @@ TEST(MainView, CoverOnDecodeThread) {
 TEST(MainView, LibraryMenuState) {
     using label::app::MainView;
     Fixture f;
-    const auto enabled = [&](std::size_t item) {
+    const auto enabled = [&](usize item) {
         return f.view.menu_bar().menus()[MainView::kLibraryMenu].items[item].enabled;
     };
     EXPECT_EQ(f.view.menu_bar().menus()[MainView::kLibraryMenu].items[MainView::kAddToLibraryItem].text,
@@ -356,7 +360,7 @@ TEST(MainView, NoDatabase) {
 bool update_requested() {
 #if defined(_MSC_VER)
     char* buffer = nullptr;
-    std::size_t size = 0;
+    usize size = 0;
     if (_dupenv_s(&buffer, &size, "LABEL_UPDATE_GOLDEN") != 0 || buffer == nullptr) {
         return false;
     }
@@ -427,7 +431,7 @@ TEST(MainView, HelpAbout) {
     info.license = "GPL-3.0-or-later";
     info.components.push_back({"taglib", "2.0.2", "LGPL-2.1-only OR MPL-1.1", "", "library", {}});
     f.view.set_about(info);
-    const std::size_t before = f.root.popup_count();
+    const usize before = f.root.popup_count();
     help.items[0].action();
     EXPECT_EQ(f.root.popup_count(), before + 1);
 }

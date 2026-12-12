@@ -8,6 +8,7 @@
 #include <label/model/session.hpp>
 
 #include <deckcast/ui/table.hpp>
+#include <label/model/types.hpp>
 
 #include <cstddef>
 #include <optional>
@@ -21,8 +22,8 @@ namespace label::app {
 struct FileColumn {
     std::string title;    ///< The header text.
     std::string format;   ///< The format string of the cells, for example "%title%".
-    float width{120};     ///< The width, or the smallest width of a flex column.
-    float flex{0};        ///< A share of the free width.
+    f32 width{120};       ///< The width, or the smallest width of a flex column.
+    f32 flex{0};          ///< A share of the free width.
     bool numeric{false};  ///< Sorts and shows the column as numbers.
 };
 
@@ -47,31 +48,31 @@ public:
     void set_dirty_color(dc::ui::Color color) noexcept { dirty_color_ = color; }
 
     /// Gives the file index of a row.
-    [[nodiscard]] std::size_t file_of_row(std::size_t row) const noexcept { return order_[row]; }
+    [[nodiscard]] usize file_of_row(usize row) const noexcept { return order_[row]; }
 
     /// Gives the row of a file index, or no value.
-    [[nodiscard]] std::optional<std::size_t> row_of_file(std::size_t file) const noexcept;
+    [[nodiscard]] std::optional<usize> row_of_file(usize file) const noexcept;
 
     /// Gives the number of files.
-    [[nodiscard]] std::size_t row_count() const override { return order_.size(); }
+    [[nodiscard]] usize row_count() const override { return order_.size(); }
 
     /// Gives the text of a cell. Files with changes that are not saved get "* " before the file name.
-    [[nodiscard]] std::string_view cell(std::size_t row, std::size_t column) const override;
+    [[nodiscard]] std::string_view cell(usize row, usize column) const override;
 
     /// Gives the dirty color for the file-name cells of changed files.
-    [[nodiscard]] std::optional<dc::ui::Color> cell_color(std::size_t row, std::size_t column) const override;
+    [[nodiscard]] std::optional<dc::ui::Color> cell_color(usize row, usize column) const override;
 
     /// Sorts the rows by a column: numbers by value, other text without case. The sort is stable.
-    void sort(std::size_t column, bool ascending) override;
+    void sort(usize column, bool ascending) override;
 
 private:
     /// Gives the text of a cell for a file.
-    [[nodiscard]] std::string text_of(std::size_t file, std::size_t column) const;
+    [[nodiscard]] std::string text_of(usize file, usize column) const;
 
     const Session& session_;
     std::vector<FileColumn> columns_;
     std::vector<std::optional<Template>> templates_;
-    std::vector<std::size_t> order_;
+    std::vector<usize> order_;
     std::optional<dc::ui::Color> dirty_color_;
     mutable std::string cell_;
 };

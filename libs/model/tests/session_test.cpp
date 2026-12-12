@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The DeckCast authors
 
+#include <label/model/types.hpp>
+
 #include <label/model/session.hpp>
 
 #include "test_files.hpp"
@@ -8,6 +10,8 @@
 #include <gtest/gtest.h>
 
 #include <fstream>
+
+using dc::usize;
 
 namespace {
 
@@ -25,9 +29,9 @@ void make_album(const fs::path& dir) {
 }
 
 /// Gives the indices 0 to n-1.
-std::vector<std::size_t> all(const label::Session& s) {
-    std::vector<std::size_t> v(s.size());
-    for (std::size_t i = 0; i < v.size(); ++i) {
+std::vector<usize> all(const label::Session& s) {
+    std::vector<usize> v(s.size());
+    for (usize i = 0; i < v.size(); ++i) {
         v[i] = i;
     }
     return v;

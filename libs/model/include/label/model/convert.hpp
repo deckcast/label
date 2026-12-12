@@ -7,6 +7,8 @@
 
 #include <deckcast/base/result.hpp>
 
+#include <label/model/types.hpp>
+
 #include <cstddef>
 #include <string>
 #include <string_view>
@@ -47,7 +49,7 @@ private:
 
     std::string text_;
     std::vector<Part> parts_;
-    std::size_t components_{1};
+    usize components_{1};
 };
 
 }  // namespace label

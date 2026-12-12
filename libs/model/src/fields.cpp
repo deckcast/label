@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 The DeckCast authors
 
+#include <label/model/types.hpp>
+
 #include <label/model/fields.hpp>
 
 #include "text.hpp"
@@ -102,8 +104,8 @@ std::optional<int> TrackTags::*int_member(std::string_view name) noexcept {
 }
 
 /// Gives a pointer to the optional double member of TrackTags for a canonical name, or nullptr.
-std::optional<double> TrackTags::*double_member(std::string_view name) noexcept {
-    static constexpr std::array<std::pair<std::string_view, std::optional<double> TrackTags::*>, 5> kDouble = {{
+std::optional<f64> TrackTags::*double_member(std::string_view name) noexcept {
+    static constexpr std::array<std::pair<std::string_view, std::optional<f64> TrackTags::*>, 5> kDouble = {{
         {"BPM", &TrackTags::bpm},
         {"REPLAYGAIN_TRACK_GAIN", &TrackTags::replay_gain_track_gain},
         {"REPLAYGAIN_TRACK_PEAK", &TrackTags::replay_gain_track_peak},
@@ -127,12 +129,12 @@ int decimals_of(std::string_view name) noexcept {
 }
 
 /// Formats a number with a fixed number of decimals and a point, in all locales.
-std::string format_fixed(double value, int decimals) {
+std::string format_fixed(f64 value, int decimals) {
     long long power = 1;
     for (int i = 0; i < decimals; ++i) {
         power *= 10;
     }
-    const long long scaled = std::llround(std::fabs(value) * static_cast<double>(power));
+    const long long scaled = std::llround(std::fabs(value) * static_cast<f64>(power));
     const long long whole = scaled / power;
     const long long fraction = scaled % power;
     std::string out = (value < 0 && scaled != 0) ? "-" : "";
@@ -140,14 +142,14 @@ std::string format_fixed(double value, int decimals) {
     if (decimals > 0) {
         std::string digits = std::to_string(fraction);
         out += '.';
-        out.append(static_cast<std::size_t>(decimals) - digits.size(), '0');
+        out.append(static_cast<usize>(decimals) - digits.size(), '0');
         out += digits;
     }
     return out;
 }
 
 /// Formats a BPM value: a whole number without decimals, else up to 2 decimals without trailing zeros.
-std::string format_bpm(double bpm) {
+std::string format_bpm(f64 bpm) {
     std::string text = format_fixed(bpm, 2);
     while (text.back() == '0') {
         text.pop_back();
