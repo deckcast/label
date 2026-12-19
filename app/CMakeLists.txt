@@ -16,6 +16,11 @@ dc_add_about(deckcast-label
   REPOSITORY https://github.com/deckcast/label
   LICENSE GPL-3.0-or-later
   LICENSE_FILE ${PROJECT_SOURCE_DIR}/LICENSE)
+# The app icon in the program file, the app bundle and the Linux menu. See external/core/docs/app-icons.md.
+dc_add_app_icon(deckcast-label
+  PRODUCT label
+  VERSION ${PROJECT_VERSION}
+  COMMENT "Music tag editor")
 if(MSVC)
   # The program starts at main() on Windows too.
   target_link_options(deckcast-label PRIVATE /ENTRY:mainCRTStartup)
