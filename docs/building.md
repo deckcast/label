@@ -119,7 +119,7 @@ New hot-path code comes with a benchmark in the same pull request. Read [benchma
 
 ## CI
 
-`.github/workflows/ci.yml` uses the cache rules of core:
+`.github/workflows/ci.yml` calls the shared program CI of [deckcast/.github](https://github.com/deckcast/.github) and adds the 32-bit Linux build. The cache rules are the same in all the repositories:
 
 | Cache | Contents | Saved by |
 | --- | --- | --- |

@@ -12,9 +12,11 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-option(LABEL_BUILD_TESTS "Build the Label GoogleTest executables" ON)
-option(LABEL_BUILD_BENCHMARKS "Build the Label Google Benchmark executables" OFF)
-option(LABEL_BUILD_APP "Build the Label program (needs the dc_ui toolkit)" ON)
+# The shared presets of core set the defaults of these options (cmake/presets/app-presets.json).
+include(external/core/cmake/AppOptions.cmake)
+dc_app_option(LABEL_BUILD_TESTS TESTS "Build the Label GoogleTest executables" ON)
+dc_app_option(LABEL_BUILD_BENCHMARKS BENCHMARKS "Build the Label Google Benchmark executables" OFF)
+dc_app_option(LABEL_BUILD_APP APP "Build the Label program (needs the dc_ui toolkit)" ON)
 option(DC_FETCH_DEPS "Download missing dependencies with FetchContent (for builds without vcpkg)" OFF)
 option(DC_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 
