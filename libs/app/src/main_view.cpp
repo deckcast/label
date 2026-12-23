@@ -48,7 +48,7 @@ std::vector<PanelField> default_panel_fields() {
 }
 
 /// Builds the view.
-MainView::MainView(ui::Root& root, Session& session) : root_(root), session_(session) {
+MainView::MainView(ui::Root& root, Session& session) : MainWindow(root, {}), session_(session) {
     model_ = std::make_shared<FileTableModel>(session_, default_columns());
     add_commands();
     build();
@@ -65,16 +65,11 @@ MainView::~MainView() {
 void MainView::add_commands() {
     // The menu bar asks for the state when it is made. The file list is not there yet.
     const auto has_selection = [this] { return table_ != nullptr && !table_->selected_rows().empty(); };
-    const auto call = [](const std::function<void()>& fn) {
-        if (fn) {
-            fn();
-        }
-    };
-    commands_
-        .add({.id = "file.open_folder",
-              .label = "Open folder...",
-              .hot_key = "Ctrl+O",
-              .action = [this] { show_open_dialog(); }})
+    add_app_commands("Exit", "DeckCast Label");
+    add_command({.id = "file.open_folder",
+                 .label = "Open folder...",
+                 .hot_key = "Ctrl+O",
+                 .action = [this] { show_open_dialog(); }})
         .add({.id = "file.open_files",
               .label = "Open files...",
               .hot_key = "Ctrl+Shift+O",
@@ -86,7 +81,6 @@ void MainView::add_commands() {
               .label = "Remove from list",
               .hot_key = "Del",
               .action = [this] { remove_selected(); }})
-        .add({.id = "file.exit", .label = "Exit", .hot_key = "Ctrl+Q", .action = [this, call] { call(on_exit_); }})
         .add({.id = "edit.undo", .label = "Undo", .hot_key = "Ctrl+Z", .action = [this] { undo(); }})
         .add({.id = "edit.redo", .label = "Redo", .hot_key = "Ctrl+Y", .action = [this] { redo(); }})
         .add({.id = "edit.select_all", .label = "Select all", .hot_key = "Ctrl+A", .action = [this] { select_all(); }})
@@ -109,49 +103,39 @@ void MainView::add_commands() {
         .add({.id = "library.export_csv",
               .label = "Export Mp3tag CSV...",
               .action = [this] { show_csv_dialog(true); },
-              .enabled = has_selection})
-        .add({.id = "view.mode",
-              .label = "Dark or light mode",
-              .hot_key = "Ctrl+Shift+D",
-              .action = [this, call] { call(on_toggle_mode_); }})
-        .add({.id = "help.about", .label = "About DeckCast Label", .action = [this] { show_about(); }});
+              .enabled = has_selection});
 }
 
 /// Adds an icon button for a command to the toolbar. The tooltip shows the name and the hot key.
 void MainView::add_tool_icon(ui::Toolbar& toolbar, ui::Icon icon, const char* command, const char* name) {
     auto& button = toolbar.emplace<ui::IconButton>(icon, false, 32.0f);
-    button.set_tooltip(commands_.tooltip(command, name));
+    button.set_tooltip(commands().tooltip(command, name));
     button.set_accessible_name(name);
-    button.on_click([this, command] { (void)commands_.run(command); });
+    button.on_click([this, command] { (void)commands().run(command); });
 }
 
 /// Adds a text button for a command to the toolbar.
 void MainView::add_tool_button(ui::Toolbar& toolbar, const char* command, const char* name) {
-    toolbar.emplace<ui::Button>(name).on_click([this, command] { (void)commands_.run(command); });
+    toolbar.emplace<ui::Button>(name).on_click([this, command] { (void)commands().run(command); });
 }
 
 /// Builds the menu bar, the toolbar, the panes and the status bar.
 void MainView::build() {
-    auto& page = root_.set_content(std::make_unique<ui::Stack>(ui::Axis::vertical));
-    page.set_align(ui::Align::stretch);
-
-    menu_bar_ = &page.emplace<dc::app::CommandMenuBar>(
-        commands_,
-        std::vector<dc::app::CommandMenu>{
-            {"File",
-             {"file.open_folder", "file.open_files", "file.save", "file.save_all", "file.revert", "file.remove",
-              "file.exit"}},
-            {"Edit", {"edit.undo", "edit.redo", "edit.select_all"}},
-            {"Convert", {"convert.tag_to_name", "convert.name_to_tag"}},
-            {"Library", {"library.database", "-", "library.add", "library.import_csv", "library.export_csv"}},
-            {"View", {"view.mode"}},
-            {"Help", {"help.about"}},
-        });
+    add_menus({
+        {"File",
+         {"file.open_folder", "file.open_files", "file.save", "file.save_all", "file.revert", "file.remove",
+          "app.exit"}},
+        {"Edit", {"edit.undo", "edit.redo", "edit.select_all"}},
+        {"Convert", {"convert.tag_to_name", "convert.name_to_tag"}},
+        {"Library", {"library.database", "-", "library.add", "library.import_csv", "library.export_csv"}},
+        {"View", {"app.mode"}},
+        {"Help", {"app.about"}},
+    });
 
     // Files and folders dropped anywhere in the window open. A picture dropped on the cover box is the new cover.
-    page.on_drop_files([this](ui::Context&, const std::vector<std::filesystem::path>& files) { open(files); });
+    on_drop_files([this](const std::vector<std::filesystem::path>& files) { open(files); });
 
-    auto& toolbar = page.emplace<ui::Toolbar>();
+    auto& toolbar = add_part<ui::Toolbar>();
     add_tool_icon(toolbar, ui::Icon::open_folder, "file.open_folder", "Open folder");
     add_tool_icon(toolbar, ui::Icon::save, "file.save", "Save");
     toolbar.add_separator();
@@ -161,8 +145,7 @@ void MainView::build() {
     add_tool_button(toolbar, "convert.tag_to_name", "Tag - File name");
     add_tool_button(toolbar, "convert.name_to_tag", "File name - Tag");
 
-    auto& split = page.emplace<ui::Splitter>(ui::Axis::horizontal);
-    split.set_flex(1);
+    auto& split = add_body<ui::Splitter>(ui::Axis::horizontal);
     split.set_ratio(0.35f);
     split.set_min_pane(300);
     split.set_first(build_panel());
@@ -179,7 +162,7 @@ void MainView::build() {
     table_->on_sort([this](usize, bool) { load_panel(); });
     split.set_second(std::move(table));
 
-    status_ = &page.emplace<ui::StatusBar>();
+    status_ = &add_status_bar("");
 }
 
 /// Builds the tag panel: the fields in rows and the cover box below them.
@@ -516,12 +499,12 @@ void MainView::show_filename_to_tag() {
 }
 
 /// Updates the colors that the file list keeps.
-void MainView::update_colors() {
+void MainView::theme_changed() {
     model_->set_dirty_color(root_.context().theme().colors.accent);
 }
 
 /// Tells if the program can close, or asks the user about the changes that are not saved.
-bool MainView::can_close(std::function<void()> quit) {
+bool MainView::can_close() {
     (void)apply_panel();
     if (session_.dirty_count() == 0) {
         return true;
@@ -531,10 +514,10 @@ bool MainView::can_close(std::function<void()> quit) {
     const std::string files = changed == 1 ? "1 file has" : std::to_string(changed) + " files have";
     dialog->set_body(std::make_unique<ui::Label>(files + " changes that are not saved.")).set_wrap(true);
     dialog->add_button("Cancel", {}, ui::DialogButton::cancel);
-    dialog->add_button("Close without saving", quit);
+    dialog->add_button("Close without saving", [this] { quit(); });
     dialog->add_button(
         "Save and close",
-        [this, quit] {
+        [this] {
             save_all();
             if (session_.dirty_count() == 0) {
                 quit();
@@ -654,14 +637,6 @@ void MainView::show_report(const std::string& title, const Report& report) {
         text += "And " + std::to_string(report.errors.size() - kShown) + " more files.";
     }
     show_message(title, text);
-}
-
-/// Shows a message dialog.
-void MainView::show_message(const std::string& title, const std::string& message) {
-    auto dialog = std::make_unique<ui::Dialog>(title, 460.0f);
-    dialog->set_body(std::make_unique<ui::Label>(message)).set_wrap(true);
-    dialog->add_button("OK", {}, ui::DialogButton::accept);
-    ui::Dialog::show(root_.context(), std::move(dialog));
 }
 
 /// Connects the view and the session to a database, and closes the database that was open before.
@@ -827,15 +802,6 @@ void MainView::show_cover(const dc::tags::Picture* picture, std::string placehol
             }
         });
     });
-}
-
-/// Shows the About box with the data of set_about. Without data, it shows the name of the program only.
-void MainView::show_about() {
-    dc::AboutInfo info = about_;
-    if (info.product.empty()) {
-        info.product = "DeckCast Label";
-    }
-    ui::show_about(root_.context(), std::move(info));
 }
 
 /// Makes a picture file the front cover of the selected files, as one undo step. Accepts JPEG and PNG files only.

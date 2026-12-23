@@ -192,15 +192,8 @@ TEST(MainView, SaveAndShortcuts) {
 /// All commands are valid, and each command is in a menu.
 TEST(MainView, Commands) {
     Fixture f;
-    const auto& problems = f.view.commands().problems();
+    const auto problems = f.view.problems();
     EXPECT_TRUE(problems.empty()) << problems.front();
-    usize items = 0;
-    for (const auto& menu : f.view.menu_bar().menus()) {
-        for (const auto& item : menu.items) {
-            items += item.action ? 1u : 0u;
-        }
-    }
-    EXPECT_EQ(items, f.view.commands().commands().size());
 }
 
 /// The hot keys of Exit, the mode and the dialogs act. While a dialog is open, no hot key acts.
@@ -208,8 +201,7 @@ TEST(MainView, HotKeys) {
     Fixture f;
     int exits = 0;
     int modes = 0;
-    f.view.on_exit([&] { ++exits; });
-    f.view.on_toggle_mode([&] { ++modes; });
+    f.view.set_actions({.close = [&] { ++exits; }, .quit = {}, .toggle_mode = [&] { ++modes; }, .about = {}});
     EXPECT_TRUE(press(f, "Ctrl+Q"));
     EXPECT_TRUE(press(f, "Ctrl+Shift+D"));
     EXPECT_FALSE(press(f, "Ctrl+Alt+Q"));
@@ -228,12 +220,12 @@ TEST(MainView, HotKeys) {
 TEST(MainView, CanClose) {
     Fixture f;
     int quits = 0;
-    const auto quit = [&] { ++quits; };
-    EXPECT_TRUE(f.view.can_close(quit));
+    f.view.set_actions({.close = {}, .quit = [&] { ++quits; }, .toggle_mode = {}, .about = {}});
+    EXPECT_TRUE(f.view.can_close());
     EXPECT_EQ(f.root.popup_count(), 0u);
     f.view.select_file(0);
     f.view.set_panel_text("GENRE", "Downtempo");
-    EXPECT_FALSE(f.view.can_close(quit));
+    EXPECT_FALSE(f.view.can_close());
     EXPECT_EQ(f.root.popup_count(), 1u);
     EXPECT_EQ(quits, 0);
 }
@@ -456,7 +448,7 @@ TEST(MainViewGolden, Dark) {
 TEST(MainViewGolden, Light) {
     Fixture f;
     f.root.context().set_theme(ui::Theme::make(ui::Product::label, ui::Mode::light));
-    f.view.update_colors();
+    f.view.theme_changed();
     f.view.select_all();
     f.root.set_focus(nullptr);
     expect_golden(f.root, "main_light");
@@ -471,9 +463,9 @@ TEST(MainView, HelpAbout) {
     info.repository = "https://github.com/deckcast/label";
     info.license = "GPL-3.0-or-later";
     info.components.push_back({"taglib", "2.0.2", "LGPL-2.1-only OR MPL-1.1", "", "library", {}});
-    f.view.set_about(info);
+    f.view.set_actions({.close = {}, .quit = {}, .toggle_mode = {}, .about = info});
     const usize before = f.root.popup_count();
-    EXPECT_TRUE(f.view.commands().run("help.about"));
+    EXPECT_TRUE(f.view.commands().run("app.about"));
     EXPECT_EQ(f.root.popup_count(), before + 1);
 }
 
