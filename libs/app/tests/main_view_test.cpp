@@ -20,6 +20,7 @@
 #include <functional>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <thread>
 #include <vector>
@@ -107,6 +108,21 @@ struct Fixture {
     }
 };
 
+/// Gives a hot key, for example "Ctrl+S", to the commands of the view. Gives true when a command used it.
+bool press(Fixture& f, std::string_view text, ui::KeyType type = ui::KeyType::down) {
+    const auto hot_key = dc::app::parse_hot_key(text);
+    if (!hot_key) {
+        ADD_FAILURE() << "Not a hot key: " << text;
+        return false;
+    }
+    ui::KeyEvent event;
+    event.type = type;
+    event.key = hot_key->key;
+    event.character = hot_key->character;
+    event.modifiers = hot_key->modifiers;
+    return f.view.commands().handle_key(f.root, event);
+}
+
 /// Opening a folder shows its files in the list and the status bar.
 TEST(MainView, Open) {
     Fixture f;
@@ -163,22 +179,63 @@ TEST(MainView, SaveAndShortcuts) {
     Fixture f;
     f.view.select_file(0);
     f.view.set_panel_text("GENRE", "Downtempo");
-    ui::KeyEvent ctrl_s;
-    ctrl_s.character = 's';
-    ctrl_s.modifiers = ui::mod_control;
-    EXPECT_TRUE(f.view.handle_shortcut(ctrl_s));
+    EXPECT_TRUE(press(f, "Ctrl+S"));
     EXPECT_EQ(f.session.dirty_count(), 0u);
     auto read = dc::tags::read_tags(f.session.files()[0].path);
     ASSERT_TRUE(read.ok());
     EXPECT_EQ(read.value().genre, "Downtempo");
 
-    ui::KeyEvent other;
-    other.character = 'k';
-    other.modifiers = ui::mod_control;
-    EXPECT_FALSE(f.view.handle_shortcut(other));
-    ui::KeyEvent up = ctrl_s;
-    up.type = ui::KeyType::up;
-    EXPECT_FALSE(f.view.handle_shortcut(up));
+    EXPECT_FALSE(press(f, "Ctrl+K"));
+    EXPECT_FALSE(press(f, "Ctrl+S", ui::KeyType::up));
+}
+
+/// All commands are valid, and each command is in a menu.
+TEST(MainView, Commands) {
+    Fixture f;
+    const auto& problems = f.view.commands().problems();
+    EXPECT_TRUE(problems.empty()) << problems.front();
+    usize items = 0;
+    for (const auto& menu : f.view.menu_bar().menus()) {
+        for (const auto& item : menu.items) {
+            items += item.action ? 1u : 0u;
+        }
+    }
+    EXPECT_EQ(items, f.view.commands().commands().size());
+}
+
+/// The hot keys of Exit, the mode and the dialogs act. While a dialog is open, no hot key acts.
+TEST(MainView, HotKeys) {
+    Fixture f;
+    int exits = 0;
+    int modes = 0;
+    f.view.on_exit([&] { ++exits; });
+    f.view.on_toggle_mode([&] { ++modes; });
+    EXPECT_TRUE(press(f, "Ctrl+Q"));
+    EXPECT_TRUE(press(f, "Ctrl+Shift+D"));
+    EXPECT_FALSE(press(f, "Ctrl+Alt+Q"));
+    EXPECT_EQ(exits, 1);
+    EXPECT_EQ(modes, 1);
+    EXPECT_TRUE(press(f, "Ctrl+A"));
+    EXPECT_EQ(f.view.selected_files().size(), f.session.size());
+    EXPECT_TRUE(press(f, "Alt+1"));
+    EXPECT_EQ(f.root.popup_count(), 1u);
+    EXPECT_FALSE(press(f, "Del"));
+    EXPECT_FALSE(press(f, "Ctrl+Q"));
+    EXPECT_EQ(exits, 1);
+}
+
+/// Label closes at once without changes. With changes, also one that is only in the tag panel, it asks first.
+TEST(MainView, CanClose) {
+    Fixture f;
+    int quits = 0;
+    const auto quit = [&] { ++quits; };
+    EXPECT_TRUE(f.view.can_close(quit));
+    EXPECT_EQ(f.root.popup_count(), 0u);
+    f.view.select_file(0);
+    f.view.set_panel_text("GENRE", "Downtempo");
+    EXPECT_FALSE(f.view.can_close(quit));
+    EXPECT_EQ(f.root.popup_count(), 1u);
+    EXPECT_EQ(quits, 0);
 }
 
 /// Remove takes the selected files off the list.
@@ -204,12 +261,9 @@ TEST(MainView, Library) {
     EXPECT_EQ(f.view.status_text(), "4 files | All saved | Database: deckcast.sqlite");
 
     f.view.select_file(1);
-    ui::KeyEvent ctrl_l;
-    ctrl_l.character = 'l';
-    ctrl_l.modifiers = ui::mod_control;
     const auto selected = f.view.selected_files();
     ASSERT_EQ(selected.size(), 1u);
-    EXPECT_TRUE(f.view.handle_shortcut(ctrl_l));
+    EXPECT_TRUE(press(f, "Ctrl+L"));
     usize in_library = 0;
     for (const auto& file : f.session.files()) {
         in_library += file.in_library ? 1 : 0;
@@ -318,29 +372,19 @@ TEST(MainView, CoverOnDecodeThread) {
 
 /// Add to library is off without a database or a selection. Export is off without a selection.
 TEST(MainView, LibraryMenuState) {
-    using label::app::MainView;
     Fixture f;
-    const auto enabled = [&](usize item) {
-        return f.view.menu_bar().menus()[MainView::kLibraryMenu].items[item].enabled;
-    };
-    EXPECT_EQ(f.view.menu_bar().menus()[MainView::kLibraryMenu].items[MainView::kAddToLibraryItem].text,
-              "Add to library");
-    EXPECT_EQ(f.view.menu_bar().menus()[MainView::kLibraryMenu].items[MainView::kExportCsvItem].text,
-              "Export Mp3tag CSV...");
-    f.view.update_menu(MainView::kLibraryMenu);
-    EXPECT_FALSE(enabled(MainView::kAddToLibraryItem));
-    EXPECT_FALSE(enabled(MainView::kExportCsvItem));
+    const auto& commands = f.view.commands();
+    EXPECT_FALSE(commands.enabled("library.add"));
+    EXPECT_FALSE(commands.enabled("library.export_csv"));
     f.view.select_file(0);
-    f.view.update_menu(MainView::kLibraryMenu);
-    EXPECT_FALSE(enabled(MainView::kAddToLibraryItem));
-    EXPECT_TRUE(enabled(MainView::kExportCsvItem));
+    EXPECT_FALSE(commands.enabled("library.add"));
+    EXPECT_TRUE(commands.enabled("library.export_csv"));
     dc::db::Config config;
     config.file = f.dir.path() / "deckcast.sqlite";
     auto link = LibraryLink::open(config, "");
     ASSERT_TRUE(link.ok()) << link.error().message;
     f.view.connect_library(std::move(link).value());
-    f.view.update_menu(MainView::kLibraryMenu);
-    EXPECT_TRUE(enabled(MainView::kAddToLibraryItem));
+    EXPECT_TRUE(commands.enabled("library.add"));
 }
 
 /// The database dialog opens, and Add to library without a database changes nothing.
@@ -411,7 +455,8 @@ TEST(MainViewGolden, Dark) {
 /// The main view in light mode with all files selected matches its golden image.
 TEST(MainViewGolden, Light) {
     Fixture f;
-    f.view.toggle_mode();
+    f.root.context().set_theme(ui::Theme::make(ui::Product::label, ui::Mode::light));
+    f.view.update_colors();
     f.view.select_all();
     f.root.set_focus(nullptr);
     expect_golden(f.root, "main_light");
@@ -420,10 +465,6 @@ TEST(MainViewGolden, Light) {
 /// Help, About DeckCast Label shows the About box with the data of set_about.
 TEST(MainView, HelpAbout) {
     Fixture f;
-    const auto& help = f.view.menu_bar().menus()[label::app::MainView::kHelpMenu];
-    EXPECT_EQ(help.title, "Help");
-    ASSERT_EQ(help.items.size(), 1u);
-    EXPECT_EQ(help.items[0].text, "About DeckCast Label");
     dc::AboutInfo info;
     info.product = "DeckCast Label";
     info.version = "0.1.0";
@@ -432,7 +473,7 @@ TEST(MainView, HelpAbout) {
     info.components.push_back({"taglib", "2.0.2", "LGPL-2.1-only OR MPL-1.1", "", "library", {}});
     f.view.set_about(info);
     const usize before = f.root.popup_count();
-    help.items[0].action();
+    EXPECT_TRUE(f.view.commands().run("help.about"));
     EXPECT_EQ(f.root.popup_count(), before + 1);
 }
 

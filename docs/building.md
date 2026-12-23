@@ -67,7 +67,7 @@ The top `CMakeLists.txt` adds `external/core` with `add_subdirectory(... EXCLUDE
 
 | Option | Value | Cause |
 | --- | --- | --- |
-| `DC_LIBRARIES` | `tags;library;exchange;ui` (`tags;library;exchange` when `LABEL_BUILD_APP` is OFF) | Core builds only `dc_base`, `dc_formats`, `dc_tags`, `dc_db`, `dc_library`, `dc_exchange` and `dc_ui`, and finds only their third-party libraries |
+| `DC_LIBRARIES` | `tags;library;exchange;ui;app` (`tags;library;exchange` when `LABEL_BUILD_APP` is OFF) | Core builds only `dc_base`, `dc_formats`, `dc_tags`, `dc_db`, `dc_library`, `dc_exchange`, `dc_ui` and `dc_app`, and finds only their third-party libraries |
 | `DC_BUILD_TESTS`, `DC_BUILD_BENCHMARKS`, `DC_BUILD_EXAMPLES` | OFF | Core tests itself in its own CI |
 | `DC_WITH_FFMPEG` | OFF | Label does not decode audio yet |
 | `DC_BUILD_UI` | Same as `LABEL_BUILD_APP` | The program needs `dc_ui` |

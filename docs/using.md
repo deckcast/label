@@ -14,6 +14,7 @@ Options:
 | --- | --- |
 | `--version` | Writes the version, the source code URL, the licence and the third-party components, and stops |
 | `--licenses` | Writes the full licence text and the notice of each third-party component, and stops |
+| `--dark`, `--light` | Uses dark or light mode for this run |
 
 ## The window
 
@@ -24,6 +25,12 @@ Options:
 | Tag panel (left) | The fields of the selected files, and the cover |
 | File list (right) | One row for each file. Click a column header to sort. Drag the right edge of a header to change the width |
 | Status bar | The number of files, the number of selected files, and the number of files that are not saved |
+
+## Colors
+
+**View > Dark or light mode** (Ctrl+Shift+D) changes the mode. Label remembers the mode for the next start.
+
+You can also change the colors with a theme file. Read "Custom theme colors" in the [dc_ui documentation](https://github.com/deckcast/core/blob/main/docs/modules/ui.md) of core.
 
 ## About
 
@@ -114,7 +121,7 @@ When a database is connected:
 
 ## Close
 
-When files have changes that are not saved, Label asks before it closes. Select **Save and close**, **Close without saving** or **Cancel**.
+When files have changes that are not saved, Label asks before it closes. This applies to **File > Exit** (Ctrl+Q) and to the close button of the window. Select **Save and close**, **Close without saving** or **Cancel**.
 
 ## Keyboard
 

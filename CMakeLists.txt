@@ -24,7 +24,7 @@ option(DC_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 # finds only their third-party libraries. Core builds no tests, benchmarks or examples here, and no FFmpeg.
 # EXCLUDE_FROM_ALL builds only the core targets that Label links.
 if(LABEL_BUILD_APP)
-  set(DC_LIBRARIES "tags;library;exchange;ui" CACHE STRING "" FORCE)
+  set(DC_LIBRARIES "tags;library;exchange;ui;app" CACHE STRING "" FORCE)
 else()
   set(DC_LIBRARIES "tags;library;exchange" CACHE STRING "" FORCE)
 endif()
