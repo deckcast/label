@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# label_app: the views of Label with the dc_ui toolkit. The program in app/ opens them in a native window.
+# label_app: the views of Label with the dc_app frame and the dc_ui toolkit. The program in app/ opens them in a native window.
 
 label_add_library(app
   SOURCES
@@ -7,6 +7,7 @@ label_add_library(app
     src/main_view.cpp
   DEPS
     label::model
+    deckcast::app
     deckcast::ui
   TESTS
     tests/file_table_test.cpp

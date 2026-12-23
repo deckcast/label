@@ -5,7 +5,7 @@
 | Library | Contents | Uses |
 | --- | --- | --- |
 | `label_model` (`label::model`) | The files, their tags and changes, undo, format strings, file-name conversions, picture facts, the link to the shared library, and Mp3tag CSV files. No UI | `dc_base`, `dc_tags`, `dc_db`, `dc_library`, `dc_exchange` |
-| `label_app` (`label::app`) | The file list model and the main view | `label_model`, `dc_ui` |
+| `label_app` (`label::app`) | The file list model and the main view | `label_model`, `dc_app`, `dc_ui` |
 | `deckcast-label` | The program: a native window with the main view | `label_app` |
 
 ## Rules

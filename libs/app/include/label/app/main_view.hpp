@@ -10,6 +10,7 @@
 #include <label/model/library_link.hpp>
 #include <label/model/session.hpp>
 
+#include <deckcast/app/command.hpp>
 #include <deckcast/base/about.hpp>
 #include <deckcast/base/thread_pool.hpp>
 #include <deckcast/ui/ui.hpp>
@@ -99,11 +100,15 @@ public:
     /// Shows the File name - Tag dialog for the selected files.
     void show_filename_to_tag();
 
-    /// Changes between dark and light mode.
-    void toggle_mode();
+    /// Gives the commands of the program, for the menus, the hot keys and the tests.
+    [[nodiscard]] const dc::app::CommandTable& commands() const noexcept { return commands_; }
 
-    /// Runs the keyboard shortcuts of the window. Gives true when a shortcut matched.
-    bool handle_shortcut(const dc::ui::KeyEvent& event);
+    /// Updates the colors that the view keeps. Call it after the theme of the root changed.
+    void update_colors();
+
+    /// Applies the tag panel and tells if the program can close. When files have changes that are not saved, it shows
+    /// a dialog and gives false. The dialog calls quit when the user chooses to close.
+    bool can_close(std::function<void()> quit);
 
     /// Connects the view and the session to a database. The view keeps the link. A link that was open before closes.
     void connect_library(std::unique_ptr<LibraryLink> link);
@@ -130,11 +135,8 @@ public:
     /// decodes covers on a background thread. Without it, the cover decodes at once, as in the tests.
     void set_ui_poster(std::function<void(std::function<void()>)> post);
 
-    /// Turns the commands of a menu on or off from the state of the view. The menu bar calls it before a menu opens.
-    void update_menu(usize menu);
-
     /// Gives the menu bar.
-    [[nodiscard]] dc::ui::MenuBar& menu_bar() const noexcept { return *menu_bar_; }
+    [[nodiscard]] dc::app::CommandMenuBar& menu_bar() const noexcept { return *menu_bar_; }
 
     /// Makes a JPEG or PNG file the front cover of the selected files, as one undo step. A file dropped on the cover
     /// box does this. Gives false and shows a message when no file is selected or the file is not a JPEG or PNG.
@@ -150,16 +152,11 @@ public:
     /// third-party components with their notices.
     void show_about();
 
-    /// The index of the Help menu.
-    static constexpr usize kHelpMenu = 5;
+    /// Sets the function of File, Exit (Ctrl+Q). It must ask can_close first.
+    void on_exit(std::function<void()> fn) { on_exit_ = std::move(fn); }
 
-    /// The index of the Library menu, and of its commands that can be off.
-    static constexpr usize kLibraryMenu = 3;
-    static constexpr usize kAddToLibraryItem = 2;  ///< Library, Add to library.
-    static constexpr usize kExportCsvItem = 4;     ///< Library, Export Mp3tag CSV.
-
-    /// Sets the function that quits the program (File, Exit and Ctrl+Q).
-    void on_quit(std::function<void()> fn) { on_quit_ = std::move(fn); }
+    /// Sets the function of View, Dark or light mode (Ctrl+Shift+D). It must call update_colors after the change.
+    void on_toggle_mode(std::function<void()> fn) { on_toggle_mode_ = std::move(fn); }
 
     /// Gives the text of the status bar, for tests.
     [[nodiscard]] std::string status_text() const;
@@ -175,6 +172,15 @@ public:
 
 private:
     struct Field;
+
+    /// Fills the command table.
+    void add_commands();
+
+    /// Adds an icon button for a command to the toolbar. The name is for the tooltip and for screen readers.
+    void add_tool_icon(dc::ui::Toolbar& toolbar, dc::ui::Icon icon, const char* command, const char* name);
+
+    /// Adds a text button for a command to the toolbar.
+    void add_tool_button(dc::ui::Toolbar& toolbar, const char* command, const char* name);
 
     /// Builds the widget tree.
     void build();
@@ -207,19 +213,21 @@ private:
 
     dc::ui::Root& root_;
     Session& session_;
+    dc::app::CommandTable commands_;
     std::shared_ptr<FileTableModel> model_;
     dc::ui::Table* table_{nullptr};
     dc::ui::StatusBar* status_{nullptr};
     dc::ui::ImageView* cover_{nullptr};
     dc::AboutInfo about_;
-    dc::ui::MenuBar* menu_bar_{nullptr};
+    dc::app::CommandMenuBar* menu_bar_{nullptr};
     dc::ui::Label* cover_text_{nullptr};
     std::vector<std::unique_ptr<Field>> fields_;
     std::vector<usize> panel_files_;
     std::string name_format_{default_name_format};
     std::string name_pattern_{default_name_pattern};
     std::string last_folder_;
-    std::function<void()> on_quit_;
+    std::function<void()> on_exit_;
+    std::function<void()> on_toggle_mode_;
     std::unique_ptr<LibraryLink> library_;
     std::function<void(std::function<void()>)> post_;
     u64 cover_generation_{0};
