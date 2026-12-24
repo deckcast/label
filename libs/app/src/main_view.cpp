@@ -109,9 +109,17 @@ void MainView::add_commands() {
 /// Adds an icon button for a command to the toolbar. The tooltip shows the name and the hot key.
 void MainView::add_tool_icon(ui::Toolbar& toolbar, ui::Icon icon, const char* command, const char* name) {
     auto& button = toolbar.emplace<ui::IconButton>(icon, false, 32.0f);
+    tool_icons_.push_back({&button, command, name});
     button.set_tooltip(commands().tooltip(command, name));
     button.set_accessible_name(name);
     button.on_click([this, command] { (void)commands().run(command); });
+}
+
+/// Writes the new hot keys in the tooltips of the toolbar.
+void MainView::hot_keys_changed() {
+    for (const ToolIcon& t : tool_icons_) {
+        t.button->set_tooltip(commands().tooltip(t.command, t.name));
+    }
 }
 
 /// Adds a text button for a command to the toolbar.
@@ -123,8 +131,8 @@ void MainView::add_tool_button(ui::Toolbar& toolbar, const char* command, const 
 void MainView::build() {
     add_menus({
         {"File",
-         {"file.open_folder", "file.open_files", "file.save", "file.save_all", "file.revert", "file.remove",
-          "app.exit"}},
+         {"file.open_folder", "file.open_files", "file.save", "file.save_all", "file.revert", "file.remove", "-",
+          "app.settings", "app.exit"}},
         {"Edit", {"edit.undo", "edit.redo", "edit.select_all"}},
         {"Convert", {"convert.tag_to_name", "convert.name_to_tag"}},
         {"Library", {"library.database", "-", "library.add", "library.import_csv", "library.export_csv"}},
