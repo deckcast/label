@@ -30,6 +30,8 @@ Options:
 
 **View > Dark or light mode** (Ctrl+Shift+D) changes the mode. Label remembers the mode for the next start.
 
+**File > Settings** opens the settings window. On the page **Appearance**, select the mode, the accent color and the size of the text and the controls. On the page **Hot keys**, click a hot key and press the new key. Backspace removes the hot key.
+
 You can also change the colors with a theme file. Read "Custom theme colors" in the [dc_ui documentation](https://github.com/deckcast/core/blob/main/docs/modules/ui.md) of core.
 
 ## About
@@ -124,6 +126,8 @@ When a database is connected:
 When files have changes that are not saved, Label asks before it closes. This applies to **File > Exit** (Ctrl+Q) and to the close button of the window. Select **Save and close**, **Close without saving** or **Cancel**.
 
 ## Keyboard
+
+These are the default hot keys. You can change them in **File > Settings**.
 
 | Keys | Command |
 | --- | --- |

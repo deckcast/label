@@ -99,6 +99,9 @@ public:
     /// Gives the accent color of the new theme to the file list.
     void theme_changed() override;
 
+    /// Shows the new hot keys in the tooltips of the toolbar.
+    void hot_keys_changed() override;
+
     /// Applies the tag panel. When files have changes that are not saved, it shows a dialog and gives false.
     [[nodiscard]] bool can_close() override;
 
@@ -152,6 +155,13 @@ private:
     /// Fills the command table.
     void add_commands();
 
+    /// An icon button of the toolbar, with the command that it runs and the name in its tooltip.
+    struct ToolIcon {
+        dc::ui::IconButton* button;
+        const char* command;
+        const char* name;
+    };
+
     /// Adds an icon button for a command to the toolbar. The name is for the tooltip and for screen readers.
     void add_tool_icon(dc::ui::Toolbar& toolbar, dc::ui::Icon icon, const char* command, const char* name);
 
@@ -191,6 +201,7 @@ private:
     dc::ui::ImageView* cover_{nullptr};
     dc::ui::Label* cover_text_{nullptr};
     std::vector<std::unique_ptr<Field>> fields_;
+    std::vector<ToolIcon> tool_icons_;
     std::vector<usize> panel_files_;
     std::string name_format_{default_name_format};
     std::string name_pattern_{default_name_pattern};
