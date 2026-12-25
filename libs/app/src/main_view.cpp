@@ -136,7 +136,7 @@ void MainView::build() {
         {"Edit", {"edit.undo", "edit.redo", "edit.select_all"}},
         {"Convert", {"convert.tag_to_name", "convert.name_to_tag"}},
         {"Library", {"library.database", "-", "library.add", "library.import_csv", "library.export_csv"}},
-        {"View", {"app.mode"}},
+        {"View", {mode_menu()}},
         {"Help", {"app.about"}},
     });
 

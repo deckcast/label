@@ -28,7 +28,7 @@ Options:
 
 ## Colors
 
-**View > Dark or light mode** (Ctrl+Shift+D) changes the mode. Label remembers the mode for the next start.
+Label starts in the dark or light mode of the system, and changes when the system changes. To always use one mode, select **View > Theme > Dark** or **Light**. **Swap dark and light** (Ctrl+Shift+D) does the same in one step. Label remembers the choice for the next start.
 
 **File > Settings** opens the settings window. On the page **Appearance**, select the mode, the accent color and the size of the text and the controls. On the page **File types**, connect the audio files to Label. On the page **Hot keys**, click a hot key and press the new key. Backspace removes the hot key.
 
@@ -150,7 +150,7 @@ These are the default hot keys. You can change them in **File > Settings**.
 | Ctrl+L | Add the selected files to the library |
 | Alt+1 | Tag - File name |
 | Alt+2 | File name - Tag |
-| Ctrl+Shift+D | Dark or light mode |
+| Ctrl+Shift+D | Swap dark and light |
 | Ctrl+Q | Exit |
 
 ## Limits of this version
