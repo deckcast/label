@@ -30,7 +30,7 @@ Options:
 
 **View > Dark or light mode** (Ctrl+Shift+D) changes the mode. Label remembers the mode for the next start.
 
-**File > Settings** opens the settings window. On the page **Appearance**, select the mode, the accent color and the size of the text and the controls. On the page **Hot keys**, click a hot key and press the new key. Backspace removes the hot key.
+**File > Settings** opens the settings window. On the page **Appearance**, select the mode, the accent color and the size of the text and the controls. On the page **File types**, connect the audio files to Label. On the page **Hot keys**, click a hot key and press the new key. Backspace removes the hot key.
 
 You can also change the colors with a theme file. Read "Custom theme colors" in the [dc_ui documentation](https://github.com/deckcast/core/blob/main/docs/modules/ui.md) of core.
 
@@ -47,6 +47,15 @@ Select **Help > About DeckCast Label** to show the About box. The About box show
 You can also drag folders and audio files from your file manager onto the Label window.
 
 On Linux, Label uses the file dialog of the desktop portal. When the system has no portal, Label shows its own file dialog.
+
+You can also open files with **Open with** in your file manager. On macOS, this works after you open Label one time. On Windows and Linux, turn it on first:
+
+1. Select **File > Settings**, then the page **File types**.
+2. Turn on **Open these files with DeckCast Label** and select **Save**.
+
+Label does not change the program that a double click starts. When you select more than one file in Windows Explorer, Explorer starts one Label window for each file. To open them in one window, drag them onto Label.
+
+The list of the file types is `app/file_types.json`. Read [file-types.md](https://github.com/deckcast/core/blob/main/docs/file-types.md) of core.
 
 Label adds the audio files in the folder and in its subfolders. A file that is already in the list is not added again. When a file cannot be read, a dialog shows the file and the cause.
 

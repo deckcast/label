@@ -21,6 +21,13 @@ dc_add_app_icon(deckcast-label
   PRODUCT label
   VERSION ${PROJECT_VERSION}
   COMMENT "Music tag editor")
+# The audio files in the "Open with" list of the file manager. See external/core/docs/file-types.md.
+dc_add_file_types(deckcast-label
+  FILE file_types.json
+  FUNCTION label::app::file_types
+  PRODUCT label
+  COMMENT "Music tag editor"
+  MULTIPLE)
 if(MSVC)
   # The program starts at main() on Windows too.
   target_link_options(deckcast-label PRIVATE /ENTRY:mainCRTStartup)

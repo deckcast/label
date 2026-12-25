@@ -1,0 +1,95 @@
+{
+  "types": [
+    {
+      "id": "mp3",
+      "name": "MP3 audio",
+      "extensions": ["mp3"],
+      "mime": ["audio/mpeg"],
+      "role": "alternate"
+    },
+    {
+      "id": "flac",
+      "name": "FLAC audio",
+      "extensions": ["flac"],
+      "mime": ["audio/flac"],
+      "role": "alternate"
+    },
+    {
+      "id": "ogg",
+      "name": "Ogg audio",
+      "extensions": ["ogg", "oga", "opus"],
+      "mime": ["audio/ogg", "audio/x-vorbis+ogg", "audio/x-opus+ogg"],
+      "role": "alternate"
+    },
+    {
+      "id": "mp4",
+      "name": "MP4 audio",
+      "extensions": ["m4a", "mp4"],
+      "mime": ["audio/mp4"],
+      "role": "alternate"
+    },
+    {
+      "id": "wav",
+      "name": "WAV audio",
+      "extensions": ["wav"],
+      "mime": ["audio/vnd.wave", "audio/x-wav"],
+      "role": "alternate"
+    },
+    {
+      "id": "aiff",
+      "name": "AIFF audio",
+      "extensions": ["aif", "aiff"],
+      "mime": ["audio/x-aiff"],
+      "role": "alternate"
+    },
+    {
+      "id": "wma",
+      "name": "Windows Media audio",
+      "extensions": ["wma"],
+      "mime": ["audio/x-ms-wma"],
+      "role": "alternate"
+    },
+    {
+      "id": "ape",
+      "name": "Monkey's Audio",
+      "extensions": ["ape"],
+      "mime": ["audio/x-ape"],
+      "role": "alternate"
+    },
+    {
+      "id": "wavpack",
+      "name": "WavPack audio",
+      "extensions": ["wv"],
+      "mime": ["audio/x-wavpack"],
+      "role": "alternate"
+    },
+    {
+      "id": "musepack",
+      "name": "Musepack audio",
+      "extensions": ["mpc"],
+      "mime": ["audio/x-musepack"],
+      "role": "alternate"
+    },
+    {
+      "id": "tta",
+      "name": "True Audio",
+      "extensions": ["tta"],
+      "mime": ["audio/x-tta"],
+      "role": "alternate"
+    },
+    {
+      "id": "dsd",
+      "name": "DSD audio",
+      "extensions": ["dsf", "dff"],
+      "mime": ["audio/x-dsf", "audio/x-dff"],
+      "role": "alternate"
+    },
+    {
+      "id": "matroska",
+      "name": "Matroska audio",
+      "extensions": ["mka"],
+      "mime": ["audio/x-matroska"],
+      "role": "alternate"
+    }
+  ]
+}

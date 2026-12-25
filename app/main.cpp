@@ -7,12 +7,11 @@
 #include <label/app/main_view.hpp>
 
 #include <deckcast/app/application.hpp>
-#include <deckcast/base/path.hpp>
+#include <deckcast/base/file_types.hpp>
 
 #include <filesystem>
 #include <functional>
 #include <optional>
-#include <string>
 #include <utility>
 #include <vector>
 
@@ -21,6 +20,8 @@ namespace ui = dc::ui;
 namespace label::app {
 /// Gives the About data of Label. dc_add_about in app/CMakeLists.txt makes it at build time.
 dc::AboutInfo about_info();
+/// Gives the files that Label opens. dc_add_file_types in app/CMakeLists.txt makes it from app/file_types.json.
+dc::FileTypeSet file_types();
 
 namespace {
 
@@ -32,28 +33,25 @@ public:
         : Application({.program = "deckcast-label",
                        .title = "DeckCast - Label",
                        .product = ui::Product::label,
-                       .about = about_info}) {}
+                       .about = about_info,
+                       .file_types = file_types}) {}
 
 protected:
-    /// Keeps a folder or a file to open.
-    void on_argument(const std::string& argument) override { paths_.push_back(dc::path_from_utf8(argument)); }
-
-    /// Builds the main view, opens the files of the command line and asks for the database.
+    /// Builds the main view and asks for the database.
     dc::Result<void> start(ui::Window& window) override {
         MainView& view = view_.emplace(window.root(), session_);
         attach(view);
         // Covers decode on a background thread, and the result comes back to the UI thread.
         view.set_ui_poster([this](std::function<void()> task) { post(std::move(task)); });
-        if (!paths_.empty()) {
-            view.open(paths_);
-        }
         // Without a database, Label works with the files only.
         view.show_database_dialog();
         return {};
     }
 
+    /// Adds the files and folders of the command line and of the Finder to the list.
+    void open_files(const std::vector<std::filesystem::path>& files) override { view_->open(files); }
+
 private:
-    std::vector<std::filesystem::path> paths_;
     Session session_;
     std::optional<MainView> view_;  // After the session, because it uses the session.
 };
